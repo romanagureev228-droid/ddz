@@ -1,0 +1,22 @@
+{
+  "Players": [
+    {
+      "Name": "Игрок 1",
+      "Color": 0,
+      "Up": "W",
+      "Down": "S",
+      "Left": "A",
+      "Right": "D",
+      "Fire": "Space"
+    },
+    {
+      "Name": "Игрок 2",
+      "Color": 1,
+      "Up": "Up",
+      "Down": "Down",
+      "Left": "Left",
+      "Right": "Right",
+      "Fire": "RControl"
+    }
+  ]
+}
