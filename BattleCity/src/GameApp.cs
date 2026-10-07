@@ -4,7 +4,7 @@ using SFML.Window;
 
 namespace BattleCity;
 
-public enum Screen { Menu, About, Settings, ExitConfirm, Preview }
+public enum Screen { Menu, About, Settings, ExitConfirm, Game }
 
 // Интерфейс этого снимка содержит только возможности уже выполненных шагов.
 public sealed class GameApp : IDisposable
@@ -16,15 +16,24 @@ public sealed class GameApp : IDisposable
     private readonly string? screenshots;
     private Screen screen = Screen.Menu, returnScreen = Screen.Menu;
     private int selected, smokeFrame;
+    private bool focused = true;
     private readonly string[] menu = ["1 PLAYER", "2 PLAYERS", "О СОЗДАТЕЛЯХ", "НАСТРОЙКИ", "ВЫХОД"];
 
-    private int previewPlayers;
+    private GameEngine? game;
+
+    private int settingRow;
+    private bool editingName, waitingKey;
+    private string nameBeforeEdit = "", message = "";
+    private static readonly string[] colors = ["ЗОЛОТОЙ", "ГОЛУБОЙ", "ЗЕЛЁНЫЙ", "РОЗОВЫЙ", "БЕЛЫЙ"];
+    private static readonly string[] fields = ["Имя", "Цвет", "Вверх", "Вниз", "Влево", "Вправо", "Выстрел"];
 
     public GameApp(string? screenshots = null)
     {
         this.screenshots = screenshots;
         config = DataFiles.Read<GameConfig>(Path.Combine(DataFiles.Root, "game.json"));
+        ValidateConfig();
         settings = DataFiles.Read<UserSettings>(Path.Combine(DataFiles.Root, "settings.json"));
+        ValidateSettings();
         float scale = Math.Min(1f, Math.Min(VideoMode.DesktopMode.Width / 1040f, VideoMode.DesktopMode.Height / 910f));
         window = new RenderWindow(new VideoMode((uint)(1000 * scale), (uint)(830 * scale)), "Battle City — этап " + config.Stage, Styles.Titlebar | Styles.Close);
         using var view = new View(new FloatRect(0, 0, 1000, 830));
@@ -35,6 +44,7 @@ public sealed class GameApp : IDisposable
         draw.GamePlayerColor = index => settings.Players[index].Color;
         window.Closed += (_, _) => AskExit();
         window.KeyPressed += (_, e) => OnKey(e.Code);
+        window.TextEntered += (_, e) => OnText(e.Unicode);
         window.MouseMoved += (_, e) =>
         {
             Vector2f point = window.MapPixelToCoords(new Vector2i(e.X, e.Y));
@@ -45,6 +55,8 @@ public sealed class GameApp : IDisposable
             Vector2f point = window.MapPixelToCoords(new Vector2i(e.X, e.Y));
             if (e.Button == Mouse.Button.Left) OnClick((int)point.X, (int)point.Y);
         };
+        window.LostFocus += (_, _) => focused = false;
+        window.GainedFocus += (_, _) => focused = true;
     }
 
     public void Run()
@@ -56,7 +68,7 @@ public sealed class GameApp : IDisposable
             window.DispatchEvents();
             if (!window.IsOpen) break;
             if (screenshots != null) { elapsed = 0.1f; SmokeBeforeFrame(); }
-
+            if (screen == Screen.Game && focused) game!.Update(elapsed, new PlayerInput[game!.PlayerCount]);
             Render();
             window.Display();
             if (screenshots != null) SmokeAfterFrame();
@@ -65,15 +77,17 @@ public sealed class GameApp : IDisposable
 
     private void StartGame(int count)
     {
-        previewPlayers = count;
-        screen = Screen.Preview;
+        game = new GameEngine(config, DataFiles.Root, count);
+        screen = Screen.Game;
+        selected = 0;
+        message = "";
     }
 
     private void OnKey(Keyboard.Key key)
     {
-
-
-        if (screen is Screen.About or Screen.Settings or Screen.Preview)
+        if (screen == Screen.Settings) { SettingsKey(key); return; }
+        if (screen == Screen.Game) { if (key == Keyboard.Key.Escape) { game = null; screen = Screen.Menu; selected = 0; } return; }
+        if (screen == Screen.About)
         {
             if (key is Keyboard.Key.Enter or Keyboard.Key.Escape) { screen = Screen.Menu; selected = 0; }
             return;
@@ -103,7 +117,7 @@ public sealed class GameApp : IDisposable
                 case 0: StartGame(1); break;
                 case 1: StartGame(2); break;
                 case 2: screen = Screen.About; break;
-                case 3: screen = Screen.Settings; break;
+                case 3: screen = Screen.Settings; settingRow = 0; message = ""; break;
                 case 4: AskExit(); break;
             }
         }
@@ -124,6 +138,149 @@ public sealed class GameApp : IDisposable
         else { screen = returnScreen; selected = 0; }
     }
 
+    private void SettingsKey(Keyboard.Key key)
+    {
+        if (editingName)
+        {
+            int index = settingRow / 7;
+            if (key == Keyboard.Key.Escape) { settings.Players[index].Name = nameBeforeEdit; editingName = false; }
+            else if (key == Keyboard.Key.Enter)
+            {
+                if (string.IsNullOrWhiteSpace(settings.Players[index].Name)) message = "Имя не может быть пустым.";
+                else { settings.Players[index].Name = settings.Players[index].Name.Trim(); editingName = false; message = ""; }
+            }
+            else if (key == Keyboard.Key.Backspace)
+            {
+                string name = settings.Players[index].Name;
+                if (name.Length > 0) settings.Players[index].Name = name[..^1];
+            }
+            return;
+        }
+        if (waitingKey)
+        {
+            if (key == Keyboard.Key.Escape) { waitingKey = false; message = ""; return; }
+            if (ReservedKey(key)) { message = "Эта клавиша нужна меню. Выберите другую."; return; }
+            string name = key.ToString();
+            int player = settingRow / 7, action = settingRow % 7 - 2;
+            for (int i = 0; i < 2; i++)
+            for (int j = 0; j < 5; j++)
+                if ((i != player || j != action) && settings.Players[i].Keys()[j] == name)
+                { message = "Клавиша уже занята. Выберите свободную."; return; }
+            settings.Players[player].SetKey(action, name);
+            waitingKey = false;
+            message = "";
+            return;
+        }
+        if (key == Keyboard.Key.Escape) { SaveSettings(); return; }
+        if (key == Keyboard.Key.Up) settingRow = (settingRow + 14) % 15;
+        if (key == Keyboard.Key.Down) settingRow = (settingRow + 1) % 15;
+        if (key == Keyboard.Key.Tab && settingRow < 14) settingRow = (settingRow + 7) % 14;
+        if (settingRow < 14 && settingRow % 7 == 1 && key is Keyboard.Key.Left or Keyboard.Key.Right)
+        {
+            PlayerSettings player = settings.Players[settingRow / 7];
+            player.Color = (player.Color + (key == Keyboard.Key.Right ? 1 : colors.Length - 1)) % colors.Length;
+        }
+        if (key != Keyboard.Key.Enter) return;
+        if (settingRow == 14) { SaveSettings(); return; }
+        if (settingRow % 7 == 0)
+        {
+            editingName = true;
+            nameBeforeEdit = settings.Players[settingRow / 7].Name;
+            message = "Введите имя. Enter — принять, Esc — отменить.";
+        }
+        else if (settingRow % 7 == 1)
+        {
+            PlayerSettings player = settings.Players[settingRow / 7];
+            player.Color = (player.Color + 1) % colors.Length;
+        }
+        else { waitingKey = true; message = "Нажмите новую клавишу. Esc — отменить."; }
+    }
+
+    private void OnText(string text)
+    {
+        if (!editingName || screen != Screen.Settings) return;
+        PlayerSettings player = settings.Players[settingRow / 7];
+        foreach (char c in text)
+            if (!char.IsControl(c) && !char.IsSurrogate(c) && player.Name.Length < 14) player.Name += c;
+    }
+
+    private void SaveSettings()
+    {
+        try { DataFiles.Save(Path.Combine(DataFiles.Root, "settings.json"), settings); screen = Screen.Menu; selected = 3; message = ""; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { message = "Не удалось сохранить: " + error.Message; }
+    }
+
+    private void ValidateConfig()
+    {
+        if (config.Stage is < 1 or > 2 || config.Levels.Count < 5 || config.TileSize != 32 || config.StartingLives < 1 ||
+            config.PlayerSpeed <= 0 || config.EnemySpeed <= 0 || config.BulletSpeed <= 0 || config.SpawnDelay <= 0 ||
+            config.MaxEnemies < 1 || config.PlayerFireDelay <= 0 || config.EnemyFireDelay <= 0 || config.BonusInterval <= 0 ||
+            config.BonusChance is < 0 or > 1 || config.BonusLifetime <= 0 || config.FreezeSeconds <= 0 || config.ShieldSeconds <= 0 ||
+            config.RespawnShieldSeconds < 0 ||
+            config.BasicScore < 1 || config.ArmoredScore <= config.BasicScore)
+            throw new InvalidDataException("Некорректный data/game.json: нужны 5 уровней, TileSize=32 и положительные параметры.");
+        foreach (LevelConfig level in config.Levels)
+        {
+            if (level.Enemies < 1 || level.Armored < 0 || level.Armored > level.Enemies || level.SpeedMultiplier <= 0)
+                throw new InvalidDataException("Некорректные параметры уровня " + level.Name);
+            string[] lines = File.ReadAllLines(Path.Combine(DataFiles.Root, "levels", level.Map));
+            if (lines.Length != 19 || lines.Any(line => line.Length != 19 || line.Any(c => !".#S~GB12".Contains(c))) ||
+                lines.Sum(line => line.Count(c => c == 'B')) != 1 || lines.Sum(line => line.Count(c => c == '1')) != 1 ||
+                lines.Sum(line => line.Count(c => c == '2')) != 1)
+                throw new InvalidDataException("Карта " + level.Map + ": нужны 19x19 клеток, один штаб B и точки 1,2.");
+        }
+    }
+
+    private void ValidateSettings()
+    {
+        if (settings.Players.Length != 2) throw new InvalidDataException("В settings.json нужны настройки двух игроков.");
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (PlayerSettings player in settings.Players)
+        {
+            if (string.IsNullOrWhiteSpace(player.Name) || player.Name.Length > 14 || player.Color < 0 || player.Color >= colors.Length)
+                throw new InvalidDataException("Имя игрока: 1–14 символов, цвет: 0–4.");
+            foreach (string key in player.Keys())
+                if (!Enum.TryParse(key, out Keyboard.Key code) || !Enum.IsDefined(code) || ReservedKey(code) || !used.Add(key))
+                    throw new InvalidDataException("Повторная или недопустимая клавиша в settings.json: " + key);
+        }
+    }
+
+    private void DrawSettings()
+    {
+        draw.Center("НАСТРОЙКИ", 58, 38, Renderer.Gold);
+        draw.Center("Имена, цвета и отдельные клавиши для каждого игрока", 122, 16, Renderer.Muted);
+        for (int i = 0; i < 2; i++)
+        {
+            float x = 80 + i * 430;
+            draw.Label("ИГРОК " + (i + 1), x, 173, 18, Renderer.PlayerColors[settings.Players[i].Color]);
+            PlayerSettings player = settings.Players[i];
+            string[] values = [player.Name, colors[player.Color], .. player.Keys().Select(ShortKey)];
+            for (int row = 0; row < 7; row++)
+            {
+                float y = 210 + row * 46;
+                bool active = settingRow == i * 7 + row;
+                draw.Rect(x - 10, y, 400, 40, active ? Renderer.Selection : Renderer.PanelColor);
+                draw.Label(fields[row], x, y + 8, 15, Renderer.Muted);
+                draw.Label(values[row] + (active && editingName ? "_" : ""), x + 133, y + 6, 18, active ? Renderer.Gold : Renderer.White);
+                if (active) draw.Rect(x - 10, y, 3, 40, Renderer.Gold);
+            }
+        }
+        draw.Center("↑ ↓ — выбор   TAB — игрок   ENTER — изменить", 576, 16, Renderer.Muted);
+        draw.Center("← → — цвет   ESC — сохранить и вернуться", 605, 16, Renderer.Muted);
+        draw.Center(message, 650, 14, Renderer.Gold);
+        draw.Button("СОХРАНИТЬ И ВЕРНУТЬСЯ", 280, 690, 440, settingRow == 14);
+        draw.Center("Клавиши не повторяются. ESC, F5, ENTER и TAB заняты меню.", 772, 14, Renderer.Muted);
+    }
+
+    private static bool ReservedKey(Keyboard.Key key) => key is Keyboard.Key.Unknown or Keyboard.Key.KeyCount
+        or Keyboard.Key.Escape or Keyboard.Key.Enter or Keyboard.Key.Tab or Keyboard.Key.Backspace or Keyboard.Key.F5;
+
+    private static string ShortKey(string key) => key switch
+    {
+        "Up" => "↑", "Down" => "↓", "Left" => "←", "Right" => "→", "Space" => "SPACE",
+        "RControl" => "R CTRL", "LControl" => "L CTRL", _ => key.ToUpperInvariant()
+    };
+
     private void OnMouseMove(int x, int y)
     {
         if (screen == Screen.Menu && x >= 290 && x <= 760 && y >= 270 && y < 620) selected = Math.Clamp((y - 270) / 70, 0, 4);
@@ -137,28 +294,24 @@ public sealed class GameApp : IDisposable
         else if (screen == Screen.ExitConfirm && x >= 310 && x <= 690 && y >= 450 && y <= 505) Confirm();
 
         else if (screen == Screen.About && y >= 690 && y <= 760) OnKey(Keyboard.Key.Enter);
-
+        else if (screen == Screen.Settings && !editingName && !waitingKey)
+        {
+            if (x >= 80 && x <= 920 && y >= 210 && y < 532)
+            { settingRow = (x < 500 ? 0 : 7) + (y - 210) / 46; SettingsKey(Keyboard.Key.Enter); }
+            else if (x >= 280 && x <= 720 && y >= 690 && y <= 750) SaveSettings();
+        }
     }
 
     private void Render()
     {
         draw.Begin();
-
+        if (game != null && screen is not Screen.Menu and not Screen.Settings and not Screen.About) DrawGame();
         switch (screen)
         {
             case Screen.Menu: DrawMenu(); break;
             case Screen.About: DrawAbout(); break;
             case Screen.ExitConfirm: DrawConfirm(); break;
-            case Screen.Preview:
-                draw.Center(previewPlayers == 1 ? "1 PLAYER" : "2 PLAYERS", 220, 38, Renderer.Gold);
-                draw.Center("Режим выбран. Игровое поле добавляется на шаге 02.", 360, 18, Renderer.White);
-                draw.Center("ENTER / ESC — ГЛАВНОЕ МЕНЮ", 690, 20, Renderer.Muted);
-                break;
-            case Screen.Settings:
-                draw.Center("НАСТРОЙКИ", 220, 38, Renderer.Gold);
-                draw.Center("Редактирование настроек добавляется на шаге 02.", 360, 18, Renderer.White);
-                draw.Center("ENTER / ESC — ГЛАВНОЕ МЕНЮ", 690, 20, Renderer.Muted);
-                break;
+            case Screen.Settings: DrawSettings(); break;
 
 
         }
@@ -172,7 +325,7 @@ public sealed class GameApp : IDisposable
         draw.Center("BATTLE CITY", 112, 64, Renderer.Gold);
         draw.Center("ЗАЩИТИ ШТАБ. ОСТАНОВИ ПРОТИВНИКА.", 205, 17, Renderer.White);
         for (int i = 0; i < menu.Length; i++) draw.MenuButton(menu[i], i, selected, 270 + i * 70, 470);
-        draw.Center("ШАГ 01 • ОКНО И ГЛАВНОЕ МЕНЮ", 669, 17, Renderer.Muted);
+        draw.Center("ШАГ 02 • КАРТА И НАСТРОЙКИ", 669, 17, Renderer.Muted);
         draw.Center("↑ ↓  ВЫБОР     ENTER  ПОДТВЕРДИТЬ     МЫШЬ", 740, 16, Renderer.Muted);
         draw.Label("УЧЕБНЫЙ ПРОЕКТ", 60, 790, 12, Renderer.Muted);
         draw.Label("ЛОКАЛЬНАЯ ИГРА НА ОДНОЙ КЛАВИАТУРЕ", 603, 790, 12, Renderer.Muted);
@@ -194,6 +347,47 @@ public sealed class GameApp : IDisposable
         draw.Center("ВЫЙТИ ИЗ ИГРЫ?", 318, 27, Renderer.Gold);
         draw.Button("НЕТ", 310, 450, 170, selected == 0);
         draw.Button("ДА", 520, 450, 170, selected == 1);
+    }
+
+    private void DrawGame()
+    {
+        GameEngine g = game!;
+        draw.Label("BATTLE CITY", 32, 24, 25, Renderer.Gold);
+        draw.Label("ЭТАП " + config.Stage + "  /  " + (g.PlayerCount == 1 ? "1 PLAYER" : "2 PLAYERS"), 676, 31, 16, Renderer.Muted);
+        draw.Label(g.Config.Levels[g.LevelIndex].Name.ToUpperInvariant(), 32, 60, 13, Renderer.Muted);
+        draw.Map(g);
+        draw.Panel(664, 86, 304, 608);
+        draw.Label("ПРОТИВНИК", 684, 106, 18, Renderer.White);
+        draw.Label(g.RemainingEnemies.ToString("00"), 843, 140, 46, Renderer.Gold);
+        draw.Label("осталось всего", 684, 148, 14, Renderer.Muted);
+        draw.Label("В резерве: " + g.EnemiesToSpawn + "   На поле: " + g.EnemiesAlive, 684, 206, 13, Renderer.Muted);
+        for (int i = 0; i < g.EnemiesToSpawn; i++)
+        {
+            float x = 696 + i % 10 * 26, y = 246 + i / 10 * 27;
+            draw.TankIcon(x, y, Direction.Down, new Color(162, 172, 183), 15, false);
+        }
+        draw.Line(684, 325, 948, 325, Renderer.Border);
+        for (int i = 0; i < g.PlayerCount; i++)
+        {
+            float y = 350 + i * 106;
+            PlayerProgress p = g.Progress[i];
+            Color color = Renderer.PlayerColors[settings.Players[i].Color];
+            draw.TankIcon(702, y + 16, Direction.Up, color, 24, false);
+            draw.Label(settings.Players[i].Name, 731, y, 18, color);
+            draw.Label("ЖИЗНИ " + p.Lives, 731, y + 31, 15, p.Lives > 0 ? Renderer.White : Renderer.Red);
+        }
+        draw.Line(684, 596, 948, 596, Renderer.Border);
+        draw.Flag(695, 622);
+        draw.Label("УРОВЕНЬ " + (g.LevelIndex + 1) + " / " + config.Levels.Count, 731, 615, 20, Renderer.White);
+        draw.Label("ЗАЩИТА ШТАБА", 684, 660, 13, Renderer.Muted);
+        for (int i = 0; i < g.PlayerCount; i++)
+        {
+            PlayerSettings p = settings.Players[i];
+            draw.TankIcon(44, 726 + i * 32, Direction.Up, Renderer.PlayerColors[p.Color], 18, false);
+            draw.FitLabel(p.Name + ": предварительный просмотр", 66, 714 + i * 32, 586, 15, Renderer.White);
+        }
+        draw.Label("ESC  ГЛАВНОЕ МЕНЮ", 676, 716, 14, Renderer.Muted);
+        draw.Label("ШАГ 02 • КАРТА И НАСТРОЙКИ", 32, 793, 14, Renderer.Muted);
     }
 
     // Режим проверки создаёт настоящее окно, сохраняет кадры и закрывается сам.
