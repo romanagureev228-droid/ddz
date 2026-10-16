@@ -77,7 +77,29 @@ public sealed class GameEngine
 
     public void Update(float dt, PlayerInput[] inputs)
     {
-        // Часть 2: просмотр настоящей карты. Управление появится в части 3.
+        if (LevelFinished || !float.IsFinite(dt) || dt <= 0)
+            return;
+
+        // Мелкие шаги не дают быстрому танку или пуле перескочить стену.
+        float remaining = Math.Min(dt, 0.25f);
+        while (remaining > 0 && !LevelFinished)
+        {
+            float step = Math.Min(remaining, 1f / 120);
+            UpdateStep(step, inputs);
+            remaining -= step;
+        }
+    }
+
+    private void UpdateStep(float dt, PlayerInput[] inputs)
+    {
+        // Часть 3: игроки уже двигаются, но противников и стрельбы пока нет.
+        foreach (Tank tank in Tanks)
+        {
+            if (!tank.IsPlayer) continue;
+            PlayerInput input = tank.PlayerIndex < inputs.Length ? inputs[tank.PlayerIndex] : default;
+            if (input.Move.HasValue)
+                MoveTank(tank, input.Move.Value, Config.PlayerSpeed * dt);
+        }
     }
 
     private void ResetLevel()
@@ -173,6 +195,36 @@ public sealed class GameEngine
         });
     }
 
+    private bool MoveTank(Tank tank, Direction direction, float distance)
+    {
+        tank.Facing = direction;
+        (float dx, float dy) = Vector(direction);
+        float x = tank.X + dx * distance;
+        float y = tank.Y + dy * distance;
+        if (CanOccupy(x, y, tank))
+        {
+            tank.X = x;
+            tank.Y = y;
+            return true;
+        }
+
+        // Небольшое выравнивание помогает поворачивать в узких проходах.
+        float centerX = ((int)(tank.X / TileSize) + 0.5f) * TileSize;
+        float centerY = ((int)(tank.Y / TileSize) + 0.5f) * TileSize;
+        x = tank.X;
+        y = tank.Y;
+        if (dx == 0 && Math.Abs(centerX - x) <= TileSize * 0.3f)
+            x += Math.Clamp(centerX - x, -distance, distance);
+        if (dy == 0 && Math.Abs(centerY - y) <= TileSize * 0.3f)
+            y += Math.Clamp(centerY - y, -distance, distance);
+        if ((x != tank.X || y != tank.Y) && CanOccupy(x, y, tank))
+        {
+            tank.X = x;
+            tank.Y = y;
+        }
+        return false;
+    }
+
     private bool CanOccupy(float x, float y, Tank? self)
     {
         float half = TankSize / 2;
@@ -199,4 +251,10 @@ public sealed class GameEngine
 
     private static bool Overlap(float x1, float y1, float half1, float x2, float y2, float half2) =>
         Math.Abs(x1 - x2) < half1 + half2 && Math.Abs(y1 - y2) < half1 + half2;
+
+    private static (float X, float Y) Vector(Direction direction) => direction switch
+    {
+        Direction.Up => (0, -1), Direction.Right => (1, 0),
+        Direction.Down => (0, 1), _ => (-1, 0)
+    };
 }
