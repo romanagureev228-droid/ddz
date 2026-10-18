@@ -31,6 +31,7 @@ public sealed class GameEngine
     private readonly Queue<bool> enemyQueue = new();
     private readonly (float X, float Y)[] playerSpawns;
     private readonly float[] respawnWait;
+    private float spawnWait;
 
     public GameEngine(GameConfig config, string dataRoot, int playerCount, int? seed = null)
     {
@@ -92,14 +93,44 @@ public sealed class GameEngine
 
     private void UpdateStep(float dt, PlayerInput[] inputs)
     {
-        // Часть 3: игроки уже двигаются, но противников и стрельбы пока нет.
-        foreach (Tank tank in Tanks)
+        for (int i = 0; i < PlayerCount; i++)
         {
-            if (!tank.IsPlayer) continue;
-            PlayerInput input = tank.PlayerIndex < inputs.Length ? inputs[tank.PlayerIndex] : default;
-            if (input.Move.HasValue)
-                MoveTank(tank, input.Move.Value, Config.PlayerSpeed * dt);
+            respawnWait[i] = Math.Max(0, respawnWait[i] - dt);
+            if (Progress[i].Lives > 0 && respawnWait[i] <= 0 &&
+                !Tanks.Any(tank => tank.PlayerIndex == i))
+                RespawnPlayer(i);
         }
+        spawnWait -= dt;
+        if (spawnWait <= 0 && EnemiesAlive < Config.MaxEnemies &&
+            enemyQueue.Count > 0 && SpawnEnemy())
+            spawnWait = Config.SpawnDelay;
+        foreach (Tank tank in Tanks.ToArray())
+        {
+            tank.Invulnerable = Math.Max(0, tank.Invulnerable - dt);
+            tank.FireCooldown = Math.Max(0, tank.FireCooldown - dt);
+            if (tank.IsPlayer)
+            {
+                PlayerInput input = tank.PlayerIndex < inputs.Length ? inputs[tank.PlayerIndex] : default;
+                if (input.Move.HasValue)
+                    MoveTank(tank, input.Move.Value, Config.PlayerSpeed * dt);
+                if (input.Fire) Shoot(tank);
+            }
+            else
+            {
+                tank.ThinkTime -= dt;
+                if (tank.ThinkTime <= 0)
+                {
+                    tank.Facing = ChooseEnemyDirection(tank);
+                    tank.ThinkTime = 0.4f + (float)random.NextDouble() * 1.1f;
+                }
+                float speed = Config.EnemySpeed * Config.Levels[LevelIndex].SpeedMultiplier;
+                if (!MoveTank(tank, tank.Facing, speed * dt)) tank.ThinkTime = 0;
+                Shoot(tank);
+            }
+        }
+        foreach (Bullet bullet in Bullets.ToArray())
+            if (Bullets.Contains(bullet)) MoveBullet(bullet, dt);
+        // Часть 4: попадания по танкам и исход раунда появятся в части 5.
     }
 
     private void ResetLevel()
@@ -114,6 +145,7 @@ public sealed class GameEngine
         BaseAlive = true;
         FreezeRemaining = 0;
         ShieldRemaining = 0;
+        spawnWait = Config.SpawnDelay;
         ReadMap();
 
         LevelConfig level = Config.Levels[LevelIndex];
@@ -195,6 +227,29 @@ public sealed class GameEngine
         });
     }
 
+    private bool SpawnEnemy()
+    {
+        var places = new List<(float X, float Y)>();
+        for (int row = 0; row < Math.Min(3, Rows); row++)
+            for (int col = 0; col < Columns; col++)
+            {
+                float x = (col + 0.5f) * TileSize;
+                float y = (row + 0.5f) * TileSize;
+                if (CanOccupy(x, y, null))
+                    places.Add((x, y));
+            }
+        if (places.Count == 0)
+            return false;
+        (float spawnX, float spawnY) = places[random.Next(places.Count)];
+        bool armored = enemyQueue.Dequeue();
+        Tanks.Add(new Tank
+        {
+            X = spawnX, Y = spawnY, Facing = Direction.Down, Armored = armored,
+            Health = armored ? 2 : 1, FireCooldown = Config.EnemyFireDelay * (0.5f + (float)random.NextDouble())
+        });
+        return true;
+    }
+
     private bool MoveTank(Tank tank, Direction direction, float distance)
     {
         tank.Facing = direction;
@@ -239,6 +294,85 @@ public sealed class GameEngine
                 if (Map[row, col] is '#' or 'S' or '~' or 'B')
                     return false;
         return !Tanks.Any(other => other != self && Overlap(x, y, half, other.X, other.Y, half));
+    }
+
+    private Direction ChooseEnemyDirection(Tank tank)
+    {
+        // Случайный выбор сохраняется, но чаще враг направляется к штабу.
+        int choice = random.Next(10);
+        if (choice < 4)
+            return Direction.Down;
+        if (choice < 6 && Math.Abs(tank.X - BaseX) > TileSize)
+            return tank.X < BaseX ? Direction.Right : Direction.Left;
+        return (Direction)random.Next(4);
+    }
+
+    private void Shoot(Tank tank)
+    {
+        if (tank.FireCooldown > 0)
+            return;
+        tank.FireCooldown = tank.IsPlayer ? Config.PlayerFireDelay :
+            Config.EnemyFireDelay * (0.75f + (float)random.NextDouble() * 0.5f);
+        (float dx, float dy) = Vector(tank.Facing);
+        Bullets.Add(new Bullet
+        {
+            X = tank.X + dx * (TankSize / 2 + 2),
+            Y = tank.Y + dy * (TankSize / 2 + 2),
+            Facing = tank.Facing, Owner = tank.PlayerIndex
+        });
+    }
+
+    private void MoveBullet(Bullet bullet, float dt)
+    {
+        (float dx, float dy) = Vector(bullet.Facing);
+        float distance = Config.BulletSpeed * dt;
+        int steps = Math.Max(1, (int)Math.Ceiling(distance / 3));
+        for (int step = 0; step < steps; step++)
+        {
+            // Проверяем и точку вылета: дуло может смотреть вплотную в стену.
+            if (HitSomething(bullet))
+                return;
+            bullet.X += dx * distance / steps;
+            bullet.Y += dy * distance / steps;
+        }
+        HitSomething(bullet);
+    }
+
+    private bool HitSomething(Bullet bullet)
+    {
+        float radius = TileSize * 0.08f;
+        if (bullet.X < 0 || bullet.Y < 0 || bullet.X >= Columns * TileSize || bullet.Y >= Rows * TileSize)
+        {
+            Bullets.Remove(bullet);
+            return true;
+        }
+        int left = Math.Max(0, (int)((bullet.X - radius) / TileSize));
+        int right = Math.Min(Columns - 1, (int)((bullet.X + radius) / TileSize));
+        int top = Math.Max(0, (int)((bullet.Y - radius) / TileSize));
+        int bottom = Math.Min(Rows - 1, (int)((bullet.Y + radius) / TileSize));
+        for (int row = top; row <= bottom; row++)
+        {
+            for (int col = left; col <= right; col++)
+            {
+                char cell = Map[row, col];
+                if (cell is not ('#' or 'S' or 'B'))
+                    continue;
+                if (cell == '#')
+                    Map[row, col] = '.';
+                Bullets.Remove(bullet);
+                return true;
+            }
+        }
+        Bullet? opposing = Bullets.FirstOrDefault(other => other != bullet && other.Owner != bullet.Owner &&
+            Overlap(bullet.X, bullet.Y, radius, other.X, other.Y, radius));
+        if (opposing != null)
+        {
+            Bullets.Remove(bullet);
+            Bullets.Remove(opposing);
+            return true;
+        }
+        // Урон танкам и штабу будет добавлен в части 5.
+        return false;
     }
 
     private void ValidateConfig()
