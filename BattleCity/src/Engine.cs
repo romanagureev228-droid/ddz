@@ -130,7 +130,17 @@ public sealed class GameEngine
         }
         foreach (Bullet bullet in Bullets.ToArray())
             if (Bullets.Contains(bullet)) MoveBullet(bullet, dt);
-        // Часть 4: попадания по танкам и исход раунда появятся в части 5.
+        // Поражение важнее победы, если штаб и последний враг уничтожены вместе.
+        if (!BaseAlive || Progress.All(player => player.Lives <= 0))
+        {
+            LevelFinished = true;
+            Won = false;
+        }
+        else if (RemainingEnemies == 0)
+        {
+            LevelFinished = true;
+            Won = true;
+        }
     }
 
     private void ResetLevel()
@@ -359,6 +369,8 @@ public sealed class GameEngine
                     continue;
                 if (cell == '#')
                     Map[row, col] = '.';
+                if (cell == 'B' && ShieldRemaining <= 0)
+                    BaseAlive = false;
                 Bullets.Remove(bullet);
                 return true;
             }
@@ -371,8 +383,33 @@ public sealed class GameEngine
             Bullets.Remove(opposing);
             return true;
         }
-        // Урон танкам и штабу будет добавлен в части 5.
-        return false;
+        Tank? target = Tanks.FirstOrDefault(tank => (bullet.Owner >= 0 ? !tank.IsPlayer : tank.IsPlayer) &&
+            Overlap(bullet.X, bullet.Y, radius, tank.X, tank.Y, TankSize / 2));
+        if (target == null)
+            return false;
+        Bullets.Remove(bullet);
+        if (target.Invulnerable > 0)
+            return true;
+        target.Health--;
+        if (target.Health > 0)
+            return true;
+        Tanks.Remove(target);
+        if (target.IsPlayer)
+        {
+            Progress[target.PlayerIndex].Lives--;
+            respawnWait[target.PlayerIndex] = 0.7f;
+        }
+        else
+        {
+            if (bullet.Owner >= 0 && bullet.Owner < Progress.Length)
+            {
+                PlayerProgress owner = Progress[bullet.Owner];
+                owner.Score += target.Armored ? Config.ArmoredScore : Config.BasicScore;
+                if (target.Armored) { owner.ArmoredKills++; owner.LevelArmoredKills++; }
+                else { owner.BasicKills++; owner.LevelBasicKills++; }
+            }
+        }
+        return true;
     }
 
     private void ValidateConfig()
