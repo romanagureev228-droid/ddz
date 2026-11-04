@@ -4,7 +4,7 @@ using SFML.Window;
 
 namespace BattleCity;
 
-public enum Screen { Menu, About, Settings, ExitConfirm, Game, EndNotice }
+public enum Screen { Menu, About, Settings, ExitConfirm, Game, EndNotice, Pause }
 
 // Интерфейс этого снимка содержит только возможности уже выполненных шагов.
 public sealed class GameApp : IDisposable
@@ -26,6 +26,8 @@ public sealed class GameApp : IDisposable
     private string nameBeforeEdit = "", message = "";
     private static readonly string[] colors = ["ЗОЛОТОЙ", "ГОЛУБОЙ", "ЗЕЛЁНЫЙ", "РОЗОВЫЙ", "БЕЛЫЙ"];
     private static readonly string[] fields = ["Имя", "Цвет", "Вверх", "Вниз", "Влево", "Вправо", "Выстрел"];
+
+    private readonly string[] pauseMenu = ["ПРОДОЛЖИТЬ", "ГЛАВНОЕ МЕНЮ", "ВЫХОД"];
 
     public GameApp(string? screenshots = null)
     {
@@ -55,7 +57,7 @@ public sealed class GameApp : IDisposable
             Vector2f point = window.MapPixelToCoords(new Vector2i(e.X, e.Y));
             if (e.Button == Mouse.Button.Left) OnClick((int)point.X, (int)point.Y);
         };
-        window.LostFocus += (_, _) => focused = false;
+        window.LostFocus += (_, _) => { focused = false; if (screen == Screen.Game) { screen = Screen.Pause; selected = 0; } };
         window.GainedFocus += (_, _) => focused = true;
     }
 
@@ -105,7 +107,7 @@ public sealed class GameApp : IDisposable
     private void OnKey(Keyboard.Key key)
     {
         if (screen == Screen.Settings) { SettingsKey(key); return; }
-        if (screen == Screen.Game) { if (key == Keyboard.Key.Escape) { game = null; screen = Screen.Menu; selected = 0; } return; }
+        if (screen == Screen.Game) { if (key == Keyboard.Key.Escape) { screen = Screen.Pause; selected = 0; } return; }
         if (screen == Screen.About)
         {
             if (key is Keyboard.Key.Enter or Keyboard.Key.Escape) { screen = Screen.Menu; selected = 0; }
@@ -119,9 +121,9 @@ public sealed class GameApp : IDisposable
             if (key == Keyboard.Key.Enter) Confirm();
             return;
         }
-
+        if (screen == Screen.Pause && key == Keyboard.Key.Escape) { screen = Screen.Game; return; }
         if (screen == Screen.Menu && key == Keyboard.Key.Escape) { AskExit(); return; }
-        int count = menu.Length;
+        int count = screen == Screen.Menu ? menu.Length : pauseMenu.Length;
         if (key == Keyboard.Key.Up) selected = (selected + count - 1) % count;
         if (key == Keyboard.Key.Down) selected = (selected + 1) % count;
         if (key == Keyboard.Key.Enter) Activate();
@@ -140,7 +142,12 @@ public sealed class GameApp : IDisposable
                 case 4: AskExit(); break;
             }
         }
-
+        else if (screen == Screen.Pause)
+        {
+            if (selected == 0) screen = Screen.Game;
+            else if (selected == 1) { game = null; screen = Screen.Menu; selected = 0; }
+            else AskExit();
+        }
     }
 
     private void AskExit()
@@ -304,14 +311,14 @@ public sealed class GameApp : IDisposable
     {
         if (screen == Screen.Menu && x >= 290 && x <= 760 && y >= 270 && y < 620) selected = Math.Clamp((y - 270) / 70, 0, 4);
         if (screen == Screen.ExitConfirm && y >= 450 && y <= 505) selected = x < 500 ? 0 : 1;
-
+        if (screen == Screen.Pause && x >= 295 && x <= 750 && y >= 310 && y < 490) selected = Math.Clamp((y - 310) / 60, 0, 2);
     }
     private void OnClick(int x, int y)
     {
         OnMouseMove(x, y);
         if (screen == Screen.Menu && x >= 290 && x <= 760 && y >= 270 && y < 620) Activate();
         else if (screen == Screen.ExitConfirm && x >= 310 && x <= 690 && y >= 450 && y <= 505) Confirm();
-
+        else if (screen == Screen.Pause && x >= 295 && x <= 750 && y >= 310 && y < 490) Activate();
         else if (screen == Screen.About && y >= 690 && y <= 760) OnKey(Keyboard.Key.Enter);
         else if (screen == Screen.Settings && !editingName && !waitingKey)
         {
@@ -337,7 +344,7 @@ public sealed class GameApp : IDisposable
                 draw.Center("Общий счёт: " + game.Progress.Sum(p => p.Score), 395, 24, Renderer.White);
                 draw.Center("ENTER — ГЛАВНОЕ МЕНЮ", 490, 18, Renderer.Muted);
                 break;
-
+            case Screen.Pause: DrawPause(); break;
         }
     }
 
@@ -349,7 +356,7 @@ public sealed class GameApp : IDisposable
         draw.Center("BATTLE CITY", 112, 64, Renderer.Gold);
         draw.Center("ЗАЩИТИ ШТАБ. ОСТАНОВИ ПРОТИВНИКА.", 205, 17, Renderer.White);
         for (int i = 0; i < menu.Length; i++) draw.MenuButton(menu[i], i, selected, 270 + i * 70, 470);
-        draw.Center("ШАГ 05 • ПОПАДАНИЯ, ЖИЗНИ И ОЧКИ", 669, 17, Renderer.Muted);
+        draw.Center("ШАГ 06 • БОНУСЫ И ПАУЗА", 669, 17, Renderer.Muted);
         draw.Center("↑ ↓  ВЫБОР     ENTER  ПОДТВЕРДИТЬ     МЫШЬ", 740, 16, Renderer.Muted);
         draw.Label("УЧЕБНЫЙ ПРОЕКТ", 60, 790, 12, Renderer.Muted);
         draw.Label("ЛОКАЛЬНАЯ ИГРА НА ОДНОЙ КЛАВИАТУРЕ", 603, 790, 12, Renderer.Muted);
@@ -412,8 +419,18 @@ public sealed class GameApp : IDisposable
             draw.TankIcon(44, 726 + i * 32, Direction.Up, Renderer.PlayerColors[p.Color], 18, false);
             draw.FitLabel(p.Name + ":  " + string.Join(" / ", p.Keys().Take(4).Select(ShortKey)) + "   •   ОГОНЬ " + ShortKey(p.Fire), 66, 714 + i * 32, 586, 15, Renderer.White);
         }
-        draw.Label("ESC  ГЛАВНОЕ МЕНЮ", 676, 716, 14, Renderer.Muted);
-        draw.Label("ШАГ 05 • ПОПАДАНИЯ, ЖИЗНИ И ОЧКИ", 32, 793, 14, Renderer.Muted);
+        draw.Label("ESC  ПАУЗА", 676, 716, 14, Renderer.Muted);
+        draw.Label("БОНУСЫ:  + жизнь    T время    S щит штаба", 32, 793, 14, Renderer.Muted);
+        if (g.FreezeRemaining > 0) draw.Label("ВРЕМЯ: " + Math.Ceiling(g.FreezeRemaining), 676, 749, 14, Renderer.Blue);
+        if (g.ShieldRemaining > 0) draw.Label("ЩИТ: " + Math.Ceiling(g.ShieldRemaining), 838, 749, 14, Renderer.Green);
+    }
+
+    private void DrawPause()
+    {
+        draw.Overlay(); draw.Panel(245, 192, 510, 390);
+        draw.Center("ПАУЗА", 226, 37, Renderer.Gold);
+        for (int i = 0; i < pauseMenu.Length; i++) draw.MenuButton(pauseMenu[i], i, selected, 310 + i * 60, 455);
+        draw.Center("ESC — продолжить", 547, 15, Renderer.Muted);
     }
 
     // Режим проверки создаёт настоящее окно, сохраняет кадры и закрывается сам.
@@ -422,7 +439,7 @@ public sealed class GameApp : IDisposable
         switch (smokeFrame)
         {
             case 20: StartGame(1); break;
-
+            case 50: screen = Screen.Pause; selected = 0; break;
             case 70: screen = Screen.Settings; break;
             case 90: StartGame(2); break;
             case 130: screen = Screen.EndNotice; break;
@@ -435,7 +452,7 @@ public sealed class GameApp : IDisposable
     {
         string? name = smokeFrame switch
         {
-            10 => "01-menu", 45 => "02-game", 80 => "04-settings",
+            10 => "01-menu", 45 => "02-game", 60 => "03-pause", 80 => "04-settings",
             120 => "05-coop", 140 => "06-round-result", 160 => "07-about", 180 => "08-exit", _ => null
         };
         if (name != null)

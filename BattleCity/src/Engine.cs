@@ -32,6 +32,7 @@ public sealed class GameEngine
     private readonly (float X, float Y)[] playerSpawns;
     private readonly float[] respawnWait;
     private float spawnWait;
+    private float bonusWait;
 
     public GameEngine(GameConfig config, string dataRoot, int playerCount, int? seed = null)
     {
@@ -93,6 +94,10 @@ public sealed class GameEngine
 
     private void UpdateStep(float dt, PlayerInput[] inputs)
     {
+        FreezeRemaining = Math.Max(0, FreezeRemaining - dt);
+        ShieldRemaining = Math.Max(0, ShieldRemaining - dt);
+        bool frozen = FreezeRemaining > 0;
+
         for (int i = 0; i < PlayerCount; i++)
         {
             respawnWait[i] = Math.Max(0, respawnWait[i] - dt);
@@ -100,20 +105,29 @@ public sealed class GameEngine
                 !Tanks.Any(tank => tank.PlayerIndex == i))
                 RespawnPlayer(i);
         }
-        spawnWait -= dt;
-        if (spawnWait <= 0 && EnemiesAlive < Config.MaxEnemies &&
-            enemyQueue.Count > 0 && SpawnEnemy())
-            spawnWait = Config.SpawnDelay;
+
+        if (!frozen)
+        {
+            spawnWait -= dt;
+            int maximum = Config.MaxEnemies;
+            if (spawnWait <= 0 && EnemiesAlive < maximum && enemyQueue.Count > 0 && SpawnEnemy())
+                spawnWait = Config.SpawnDelay;
+        }
+
         foreach (Tank tank in Tanks.ToArray())
         {
             tank.Invulnerable = Math.Max(0, tank.Invulnerable - dt);
+            if (!tank.IsPlayer && frozen)
+                continue;
             tank.FireCooldown = Math.Max(0, tank.FireCooldown - dt);
+
             if (tank.IsPlayer)
             {
                 PlayerInput input = tank.PlayerIndex < inputs.Length ? inputs[tank.PlayerIndex] : default;
                 if (input.Move.HasValue)
                     MoveTank(tank, input.Move.Value, Config.PlayerSpeed * dt);
-                if (input.Fire) Shoot(tank);
+                if (input.Fire)
+                    Shoot(tank);
             }
             else
             {
@@ -124,13 +138,48 @@ public sealed class GameEngine
                     tank.ThinkTime = 0.4f + (float)random.NextDouble() * 1.1f;
                 }
                 float speed = Config.EnemySpeed * Config.Levels[LevelIndex].SpeedMultiplier;
-                if (!MoveTank(tank, tank.Facing, speed * dt)) tank.ThinkTime = 0;
+                if (!MoveTank(tank, tank.Facing, speed * dt))
+                    tank.ThinkTime = 0;
                 Shoot(tank);
             }
         }
+
         foreach (Bullet bullet in Bullets.ToArray())
-            if (Bullets.Contains(bullet)) MoveBullet(bullet, dt);
-        // Поражение важнее победы, если штаб и последний враг уничтожены вместе.
+        {
+            if (!Bullets.Contains(bullet) || (frozen && bullet.Owner < 0))
+                continue;
+            MoveBullet(bullet, dt);
+        }
+
+        bonusWait -= dt;
+        if (bonusWait <= 0)
+        {
+            SpawnBonus();
+            bonusWait = Config.BonusInterval;
+        }
+        foreach (Bonus bonus in Bonuses.ToArray())
+        {
+            bonus.Remaining -= dt;
+            if (bonus.Remaining <= 0)
+            {
+                Bonuses.Remove(bonus);
+                continue;
+            }
+            Tank? player = Tanks.FirstOrDefault(tank => tank.IsPlayer &&
+                Overlap(tank.X, tank.Y, TankSize / 2, bonus.X, bonus.Y, TileSize * 0.34f));
+            if (player == null)
+                continue;
+
+            switch (bonus.Kind)
+            {
+                case BonusKind.Life: Progress[player.PlayerIndex].Lives++; break;
+                case BonusKind.Freeze: FreezeRemaining = Config.FreezeSeconds; break;
+                case BonusKind.Shield: ShieldRemaining = Config.ShieldSeconds; break;
+            }
+            Bonuses.Remove(bonus);
+        }
+
+        // Поражение важнее победы: последний враг мог успеть выстрелить в штаб.
         if (!BaseAlive || Progress.All(player => player.Lives <= 0))
         {
             LevelFinished = true;
@@ -156,6 +205,7 @@ public sealed class GameEngine
         FreezeRemaining = 0;
         ShieldRemaining = 0;
         spawnWait = Config.SpawnDelay;
+        bonusWait = Config.BonusInterval;
         ReadMap();
 
         LevelConfig level = Config.Levels[LevelIndex];
@@ -408,8 +458,30 @@ public sealed class GameEngine
                 if (target.Armored) { owner.ArmoredKills++; owner.LevelArmoredKills++; }
                 else { owner.BasicKills++; owner.LevelBasicKills++; }
             }
+            if (random.NextDouble() < Config.BonusChance)
+                SpawnBonus();
         }
         return true;
+    }
+
+    private void SpawnBonus()
+    {
+        var places = new List<(float X, float Y)>();
+        for (int row = 2; row < Rows; row++)
+            for (int col = 0; col < Columns; col++)
+            {
+                float x = (col + 0.5f) * TileSize;
+                float y = (row + 0.5f) * TileSize;
+                if (CanOccupy(x, y, null) && !Bonuses.Any(bonus => Overlap(x, y, TileSize / 2, bonus.X, bonus.Y, TileSize / 2)))
+                    places.Add((x, y));
+            }
+        if (places.Count == 0)
+            return;
+        (float bonusX, float bonusY) = places[random.Next(places.Count)];
+        Bonuses.Add(new Bonus
+        {
+            X = bonusX, Y = bonusY, Kind = (BonusKind)random.Next(3), Remaining = Config.BonusLifetime
+        });
     }
 
     private void ValidateConfig()

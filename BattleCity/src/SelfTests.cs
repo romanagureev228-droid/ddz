@@ -134,6 +134,52 @@ public static class SelfTests
             }
             Check(f.Game.LevelFinished && !f.Game.Won, "Поражение при нуле жизней");
         });
+        Test("Бонус жизни действует на подобравшего игрока", () =>
+        {
+            using var f = new Fixture(2);
+            AddBonus(f.Game, BonusKind.Life, 1);
+            Check(f.Game.Progress[1].Lives == 4 && f.Game.Progress[0].Lives == 3, "Личная дополнительная жизнь");
+            Check(f.Game.Bonuses.Count == 0, "Подобранный бонус удалён");
+        });
+        Test("Заморозка останавливает врагов и заканчивается", () =>
+        {
+            using var f = new Fixture();
+            Tank e = f.Enemy();
+            AddBonus(f.Game, BonusKind.Freeze);
+            float x = e.X, y = e.Y;
+            f.Game.Bullets.Add(new() { X = 176, Y = 176, Facing = Direction.Down, Owner = -1 });
+            Tick(f.Game, 0.25f);
+            Check(f.Game.FreezeRemaining > 0 && e.X == x && e.Y == y, "Замороженный танк неподвижен");
+            Check(f.Game.Bullets[0].Y == 176, "Пуля врага заморожена");
+            Tick(f.Game, f.Config.FreezeSeconds + 0.1f);
+            Check(f.Game.FreezeRemaining <= 0, "Заморозка закончилась");
+        });
+        Test("Защита штаба временно поглощает попадания", () =>
+        {
+            using var f = new Fixture();
+            AddBonus(f.Game, BonusKind.Shield);
+            Shot(f.Game, f.Game.BaseX, f.Game.BaseY - 18, Direction.Down, -1);
+            Check(f.Game.BaseAlive && f.Game.ShieldRemaining > 0, "Штаб защищён");
+            Tick(f.Game, f.Config.ShieldSeconds + 0.1f);
+            Check(f.Game.ShieldRemaining <= 0, "Защита закончилась");
+            Shot(f.Game, f.Game.BaseX, f.Game.BaseY - 18, Direction.Down, -1);
+            Check(!f.Game.BaseAlive, "После окончания штаб уязвим");
+        });
+        Test("Просроченный бонус исчезает", () =>
+        {
+            using var f = new Fixture();
+            f.Game.Bonuses.Add(new() { X = 176, Y = 176, Kind = BonusKind.Life, Remaining = 0.02f });
+            Tick(f.Game, 0.1f);
+            Check(f.Game.Bonuses.Count == 0, "Время жизни бонуса");
+        });
+        Test("Бонус появляется после уничтожения врага", () =>
+        {
+            using var f = new Fixture();
+            f.Config.BonusChance = 1;
+            Tank e = f.Enemy();
+            Shot(f.Game, e.X, e.Y + 14, Direction.Up, 0);
+            Check(f.Game.Bonuses.Count == 1, "Гарантированный шанс бонуса");
+        });
         Test("Очки за уничтожение записываются стрелявшему игроку", () =>
         {
             using var f = new Fixture(2);
