@@ -31,6 +31,7 @@ public sealed class GameEngine
     private readonly Queue<bool> enemyQueue = new();
     private readonly (float X, float Y)[] playerSpawns;
     private readonly float[] respawnWait;
+    private PlayerProgress[] levelStart = [];
     private float spawnWait;
     private float bonusWait;
 
@@ -58,23 +59,28 @@ public sealed class GameEngine
     {
         if (index < 0 || index >= Config.Levels.Count)
             throw new ArgumentOutOfRangeException(nameof(index));
+
         LevelIndex = index;
         foreach (PlayerProgress player in Progress)
         {
             player.LevelBasicKills = 0;
             player.LevelArmoredKills = 0;
         }
+        levelStart = Progress.Select(CopyProgress).ToArray();
         ResetLevel();
     }
 
     public void RestartLevel()
     {
-        // Снимок начала уровня и восстановление будут добавлены в части 7.
+        for (int i = 0; i < PlayerCount; i++)
+            Progress[i] = CopyProgress(levelStart[i]);
+        ResetLevel();
     }
 
     public void NextLevel()
     {
-        // Переход между уровнями будет добавлен вместе с кампанией в части 7.
+        if (Won && LevelIndex + 1 < Config.Levels.Count)
+            StartLevel(LevelIndex + 1);
     }
 
     public void Update(float dt, PlayerInput[] inputs)
@@ -491,6 +497,13 @@ public sealed class GameEngine
         if (Config.Levels.Count == 0 || Config.TileSize < 16 || Config.StartingLives < 1)
             throw new InvalidDataException("Нужны карта, размер клетки и начальные жизни.");
     }
+
+    private static PlayerProgress CopyProgress(PlayerProgress source) => new()
+    {
+        Lives = source.Lives, Score = source.Score,
+        BasicKills = source.BasicKills, ArmoredKills = source.ArmoredKills,
+        LevelBasicKills = source.LevelBasicKills, LevelArmoredKills = source.LevelArmoredKills
+    };
 
     private static bool Overlap(float x1, float y1, float half1, float x2, float y2, float half2) =>
         Math.Abs(x1 - x2) < half1 + half2 && Math.Abs(y1 - y2) < half1 + half2;
