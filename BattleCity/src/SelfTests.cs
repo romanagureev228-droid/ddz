@@ -91,6 +91,14 @@ public static class SelfTests
             Check(f.Game.Progress[0].Score == f.Config.ArmoredScore, "Очки за бронетанк");
             Check(f.Game.Progress[0].LevelArmoredKills == 1, "Счётчик бронетанков");
         });
+        Test("Быстрая пуля не проскакивает сквозь танк", () =>
+        {
+            using var f = new Fixture();
+            Tank e = f.Enemy();
+            f.Config.BulletSpeed = 6000;
+            Shot(f.Game, e.X - 60, e.Y, Direction.Right, 0);
+            Check(!f.Game.Tanks.Contains(e), "Проверяется весь путь пули");
+        });
         Test("Пули разрушают кирпич, сталь остаётся", () =>
         {
             foreach (char wall in new[] { '#', 'S' })
@@ -108,6 +116,14 @@ public static class SelfTests
             f.Game.Map[5, 6] = '~';
             Shot(f.Game, 188, 176, Direction.Right, 0);
             Check(f.Game.Map[5, 6] == '~' && f.Game.Bullets.Count == 1, "Вода пропускает пулю");
+        });
+        Test("Встречные пули уничтожаются", () =>
+        {
+            using var f = new Fixture();
+            f.Game.Bullets.Add(new() { X = 171, Y = 176, Facing = Direction.Right, Owner = 0 });
+            f.Game.Bullets.Add(new() { X = 181, Y = 176, Facing = Direction.Left, Owner = -1 });
+            Tick(f.Game, 0.05f);
+            Check(f.Game.Bullets.Count == 0, "Столкновение пуль");
         });
         Test("Своя пуля и пуля врага могут уничтожить штаб", () =>
         {
@@ -169,6 +185,13 @@ public static class SelfTests
             Check(f.Game.Bullets[0].Y == 176, "Пуля врага заморожена");
             Tick(f.Game, f.Config.FreezeSeconds + 0.1f);
             Check(f.Game.FreezeRemaining <= 0, "Заморозка закончилась");
+        });
+        Test("Во время заморозки новые враги не появляются", () =>
+        {
+            using var f = new Fixture();
+            AddBonus(f.Game, BonusKind.Freeze);
+            Tick(f.Game, 0.2f);
+            Check(f.Game.EnemiesAlive == 0 && f.Game.EnemiesToSpawn == 1, "Появление врагов приостановлено");
         });
         Test("Защита штаба временно поглощает попадания", () =>
         {
