@@ -1,5 +1,5 @@
 {
-  "Stage": 1,
+  "Stage": 2,
   "TileSize": 32,
   "StartingLives": 3,
   "PlayerSpeed": 112,
@@ -17,6 +17,10 @@
   "FreezeSeconds": 7,
   "ShieldSeconds": 10,
   "RespawnShieldSeconds": 2,
+  "CoopExtraEnemies": 6,
+  "CoopExtraArmored": 3,
+  "CoopExtraActive": 2,
+  "CoopSpeedMultiplier": 1.12,
   "Creators": [
     "Roman Sevvoosh"
   ],

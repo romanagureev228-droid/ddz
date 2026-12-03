@@ -261,6 +261,33 @@ public static class SelfTests
                 }
             }
         });
+        Test("Усиленный режим отвергает недопустимые настройки", () =>
+        {
+            Action<GameConfig>[] invalid =
+            [
+                c => c.CoopExtraEnemies = -1, c => c.CoopExtraArmored = -1,
+                c => c.CoopExtraActive = -1, c => c.CoopSpeedMultiplier = 0,
+                c => c.CoopSpeedMultiplier = float.NaN, c => c.CoopSpeedMultiplier = float.PositiveInfinity
+            ];
+            foreach (Action<GameConfig> change in invalid)
+            {
+                using var f = new Fixture(2, 2);
+                change(f.Config);
+                bool rejected = false;
+                try { _ = new GameEngine(f.Config, f.Root, 2, 12345); }
+                catch (InvalidDataException) { rejected = true; }
+                Check(rejected, "Неверная настройка не принята");
+            }
+        });
+        Test("Нейтральные параметры совместного режима допустимы", () =>
+        {
+            using var f = new Fixture(2, 2, c =>
+            {
+                c.CoopExtraEnemies = 0; c.CoopExtraArmored = 0;
+                c.CoopExtraActive = 0; c.CoopSpeedMultiplier = 1;
+            });
+            Check(f.Game.PlayerCount == 2 && f.Game.RemainingEnemies == 1, "Нейтральная настройка запускается");
+        });
         Log($"ИТОГО: успешно {passed}, ошибок {failed}.");
         File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "self-test-results.txt"), report);
         return failed == 0 ? 0 : 1;
@@ -327,13 +354,33 @@ public static class SelfTests
         Console.WriteLine(message);
     }
 
+    private static (int Basic, int Armored) CountWave(GameEngine game, bool alternateOwners = false)
+    {
+        int basic = 0, armored = 0, index = 0;
+        for (int attempt = 0; attempt < 200 && !game.LevelFinished; attempt++)
+        {
+            Tick(game, 0.06f);
+            foreach (Tank enemy in game.Tanks.Where(t => !t.IsPlayer).ToArray())
+            {
+                int owner = alternateOwners ? index % game.PlayerCount : 0;
+                for (int hit = 0; hit < 3 && game.Tanks.Contains(enemy); hit++)
+                    Shot(game, enemy.X, enemy.Y + 14, Direction.Up, owner);
+                Check(!game.Tanks.Contains(enemy), "Враг уничтожен снарядом");
+                if (enemy.Armored) armored++; else basic++;
+                index++;
+            }
+        }
+        Check(game.LevelFinished && game.Won, "Тестовая волна завершилась победой");
+        return (basic, armored);
+    }
     private sealed class Fixture : IDisposable
     {
         private readonly string directory;
+        public string Root => directory;
         public GameConfig Config { get; }
         public GameEngine Game { get; }
 
-        public Fixture(int players = 1, int stage = 1)
+        public Fixture(int players = 1, int stage = 1, Action<GameConfig>? configure = null)
         {
             directory = Path.Combine(Path.GetTempPath(), "BattleCity-test-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(directory, "levels"));
@@ -350,6 +397,7 @@ public static class SelfTests
                 Levels = Enumerable.Range(0, 5).Select(i => new LevelConfig
                 { Name = "Проверка " + (i + 1), Map = "test.txt", Enemies = 1, Armored = 0 }).ToList()
             };
+            configure?.Invoke(Config);
             Game = new(Config, directory, players, 12345);
         }
 
