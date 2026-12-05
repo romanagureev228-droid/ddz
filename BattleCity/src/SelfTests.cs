@@ -317,6 +317,30 @@ public static class SelfTests
             var count = CountWave(f.Game);
             Check(count.Basic == 0 && count.Armored == 2, "Два бронированных танка без лишних врагов");
         });
+        Test("Усиленный лимит активных врагов соблюдается и пополняется", () =>
+        {
+            using var f = new Fixture(2, 2, c =>
+            {
+                c.Levels[0].Enemies = 8; c.CoopExtraEnemies = 2; c.CoopExtraArmored = 0;
+                c.CoopExtraActive = 2; c.SpawnDelay = 0.02f;
+            });
+            Tick(f.Game, 0.2f);
+            Check(f.Game.EnemiesAlive == 3 && f.Game.EnemiesToSpawn == 7, "Три танка на поле, остальные в резерве");
+            Tank enemy = f.Game.Tanks.First(t => !t.IsPlayer);
+            Shot(f.Game, enemy.X, enemy.Y + 14, Direction.Up, 0);
+            Tick(f.Game, 0.05f);
+            Check(f.Game.EnemiesAlive == 3 && f.Game.EnemiesToSpawn == 6, "Освобождённое место занял следующий враг");
+            Check(f.Game.RemainingEnemies == 9, "Убийство уменьшило общий остаток на один");
+        });
+        Test("Совместная заморозка приостанавливает и возобновляет резерв", () =>
+        {
+            using var f = new Fixture(2, 2, c => c.SpawnDelay = 0.02f);
+            AddBonus(f.Game, BonusKind.Freeze);
+            Tick(f.Game, 0.2f);
+            Check(f.Game.EnemiesAlive == 0 && f.Game.EnemiesToSpawn == 7, "При заморозке резерв не расходуется");
+            Tick(f.Game, 0.4f);
+            Check(f.Game.EnemiesAlive > 0 && f.Game.EnemiesToSpawn < 7, "После заморозки враги снова появляются");
+        });
         Log($"ИТОГО: успешно {passed}, ошибок {failed}.");
         File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "self-test-results.txt"), report);
         return failed == 0 ? 0 : 1;
