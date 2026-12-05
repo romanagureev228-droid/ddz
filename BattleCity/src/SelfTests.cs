@@ -288,6 +288,35 @@ public static class SelfTests
             });
             Check(f.Game.PlayerCount == 2 && f.Game.RemainingEnemies == 1, "Нейтральная настройка запускается");
         });
+        Test("Дополнительная волна включается только для двоих в этапе II", () =>
+        {
+            using var solo = new Fixture(1, 2);
+            using var oldCoop = new Fixture(2, 1);
+            using var coop = new Fixture(2, 2);
+            Check(solo.Game.RemainingEnemies == 1 && oldCoop.Game.RemainingEnemies == 1, "Базовые режимы не усилены");
+            Check(coop.Game.RemainingEnemies == 7, "Совместная волна получила шесть дополнительных врагов");
+        });
+        Test("Реальная совместная волна содержит нужные типы танков", () =>
+        {
+            using var f = new Fixture(2, 2, c =>
+            {
+                c.Levels[0].Enemies = 4; c.Levels[0].Armored = 1;
+                c.CoopExtraEnemies = 2; c.CoopExtraArmored = 2;
+            });
+            var count = CountWave(f.Game);
+            Check(count.Basic == 3 && count.Armored == 3, "Появились три обычных и три бронированных танка");
+            Check(f.Game.Progress[0].BasicKills == 3 && f.Game.Progress[0].ArmoredKills == 3, "Статистика соответствует реальным уничтожениям");
+        });
+        Test("Избыток бронированных не увеличивает размер волны", () =>
+        {
+            using var f = new Fixture(2, 2, c =>
+            {
+                c.Levels[0].Enemies = 2; c.Levels[0].Armored = 1;
+                c.CoopExtraEnemies = 0; c.CoopExtraArmored = 9;
+            });
+            var count = CountWave(f.Game);
+            Check(count.Basic == 0 && count.Armored == 2, "Два бронированных танка без лишних врагов");
+        });
         Log($"ИТОГО: успешно {passed}, ошибок {failed}.");
         File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "self-test-results.txt"), report);
         return failed == 0 ? 0 : 1;

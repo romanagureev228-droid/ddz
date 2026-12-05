@@ -216,8 +216,8 @@ public sealed class GameEngine
         ReadMap();
 
         LevelConfig level = Config.Levels[LevelIndex];
-        int total = level.Enemies;
-        int armored = Math.Clamp(level.Armored, 0, total);
+        int total = level.Enemies + (HardCoop ? Config.CoopExtraEnemies : 0);
+        int armored = Math.Clamp(level.Armored + (HardCoop ? Config.CoopExtraArmored : 0), 0, total);
         List<bool> types = Enumerable.Range(0, total).Select(i => i < armored).ToList();
         for (int i = types.Count - 1; i > 0; i--)
         {
