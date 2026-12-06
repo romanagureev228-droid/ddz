@@ -341,6 +341,43 @@ public static class SelfTests
             Tick(f.Game, 0.4f);
             Check(f.Game.EnemiesAlive > 0 && f.Game.EnemiesToSpawn < 7, "После заморозки враги снова появляются");
         });
+        Test("Усиленный бот быстрее движется и раньше готов стрелять", () =>
+        {
+            void Setup(GameConfig c)
+            {
+                c.CoopExtraEnemies = c.CoopExtraArmored = c.CoopExtraActive = 0;
+                c.CoopSpeedMultiplier = 2; c.EnemySpeed = 60; c.EnemyFireDelay = 1;
+            }
+            using var solo = new Fixture(1, 2, Setup);
+            using var coop = new Fixture(2, 2, Setup);
+            Tank a = solo.Enemy(), b = coop.Enemy();
+            a.Facing = b.Facing = Direction.Right; a.FireCooldown = b.FireCooldown = 0;
+            Tick(solo.Game, 1f / 60); Tick(coop.Game, 1f / 60);
+            Check(b.X > a.X && b.FireCooldown < a.FireCooldown, "Движение и готовность врага ускорились");
+            Check(solo.Game.Bullets.Count == 1 && coop.Game.Bullets.Count == 1, "Оба врага выпустили первый снаряд");
+        });
+        Test("Следующий враг в усиленном режиме появляется раньше", () =>
+        {
+            void Setup(GameConfig c)
+            {
+                c.Levels[0].Enemies = 6; c.MaxEnemies = 4; c.SpawnDelay = 0.2f;
+                c.CoopExtraEnemies = c.CoopExtraArmored = c.CoopExtraActive = 0;
+                c.CoopSpeedMultiplier = 2;
+            }
+            using var solo = new Fixture(1, 2, Setup);
+            using var coop = new Fixture(2, 2, Setup);
+            Tick(solo.Game, 0.31f); Tick(coop.Game, 0.31f);
+            Check(solo.Game.EnemiesAlive == 1 && coop.Game.EnemiesAlive == 2, "Резерв усиленного режима приходит быстрее");
+        });
+        Test("Одиночная игра сохраняет прежний темп после этапа I", () =>
+        {
+            using var oldSolo = new Fixture(1, 1, c => { c.EnemySpeed = 60; c.EnemyFireDelay = 1; });
+            using var newSolo = new Fixture(1, 2, c => { c.EnemySpeed = 60; c.EnemyFireDelay = 1; });
+            Tank a = oldSolo.Enemy(), b = newSolo.Enemy();
+            a.Facing = b.Facing = Direction.Right; a.FireCooldown = b.FireCooldown = 0;
+            Tick(oldSolo.Game, 0.1f); Tick(newSolo.Game, 0.1f);
+            Check(Math.Abs(a.X - b.X) < 0.001f && Math.Abs(a.FireCooldown - b.FireCooldown) < 0.001f, "Прежние движение и стрельба одиночного врага");
+        });
         Log($"ИТОГО: успешно {passed}, ошибок {failed}.");
         File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "self-test-results.txt"), report);
         return failed == 0 ? 0 : 1;

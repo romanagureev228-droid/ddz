@@ -118,7 +118,7 @@ public sealed class GameEngine
             spawnWait -= dt;
             int maximum = Config.MaxEnemies + (HardCoop ? Config.CoopExtraActive : 0);
             if (spawnWait <= 0 && EnemiesAlive < maximum && enemyQueue.Count > 0 && SpawnEnemy())
-                spawnWait = Config.SpawnDelay;
+                spawnWait = Config.SpawnDelay / (HardCoop ? Config.CoopSpeedMultiplier : 1);
         }
 
         foreach (Tank tank in Tanks.ToArray())
@@ -145,6 +145,8 @@ public sealed class GameEngine
                     tank.ThinkTime = 0.4f + (float)random.NextDouble() * 1.1f;
                 }
                 float speed = Config.EnemySpeed * Config.Levels[LevelIndex].SpeedMultiplier;
+                if (HardCoop)
+                    speed *= Config.CoopSpeedMultiplier;
                 if (!MoveTank(tank, tank.Facing, speed * dt))
                     tank.ThinkTime = 0;
                 Shoot(tank);
@@ -379,7 +381,7 @@ public sealed class GameEngine
         if (tank.FireCooldown > 0)
             return;
         tank.FireCooldown = tank.IsPlayer ? Config.PlayerFireDelay :
-            Config.EnemyFireDelay * (0.75f + (float)random.NextDouble() * 0.5f);
+            Config.EnemyFireDelay * (0.75f + (float)random.NextDouble() * 0.5f) / (HardCoop ? Config.CoopSpeedMultiplier : 1);
         (float dx, float dy) = Vector(tank.Facing);
         Bullets.Add(new Bullet
         {
