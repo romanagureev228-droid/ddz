@@ -395,6 +395,22 @@ public static class SelfTests
             Check(f.Game.Progress[0].Score == 100 && f.Game.Progress[1].Score == 250, "Личные очки различаются и не смешиваются");
             Check(f.Game.Progress[0].LevelBasicKills == 1 && f.Game.Progress[1].LevelArmoredKills == 1, "Личные типы уничтожений");
         });
+        Test("Переход и рестарт сохраняют отдельные итоги обоих игроков", () =>
+        {
+            using var f = new Fixture(2, 2, c => c.CoopExtraEnemies = c.CoopExtraArmored = 0);
+            CountWave(f.Game);
+            f.Game.Progress[1].Score = 250;
+            f.Game.Progress[0].Lives = 2; f.Game.Progress[1].Lives = 1;
+            f.Game.NextLevel();
+            Check(f.Game.LevelIndex == 1 && f.Game.Progress[0].Score == 100 && f.Game.Progress[1].Score == 250, "Личный счёт перешёл на следующий уровень");
+            Check(f.Game.Progress[0].Lives == 2 && f.Game.Progress[1].Lives == 1, "Личные жизни перешли на следующий уровень");
+            Check(f.Game.Progress.All(p => p.LevelBasicKills == 0 && p.LevelArmoredKills == 0), "Статистика нового уровня очищена");
+            f.Game.Progress[0].Score = 999; f.Game.Progress[1].Score = 888;
+            f.Game.Progress[0].Lives = 1; f.Game.Progress[1].Lives = 0;
+            f.Game.RestartLevel();
+            Check(f.Game.Progress[0].Score == 100 && f.Game.Progress[1].Score == 250, "Рестарт восстановил два личных счёта");
+            Check(f.Game.Progress[0].Lives == 2 && f.Game.Progress[1].Lives == 1 && f.Game.Tanks.Count(t => t.IsPlayer) == 2, "Рестарт восстановил обоих игроков");
+        });
         Log($"ИТОГО: успешно {passed}, ошибок {failed}.");
         File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "self-test-results.txt"), report);
         return failed == 0 ? 0 : 1;
