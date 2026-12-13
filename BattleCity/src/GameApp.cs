@@ -312,7 +312,11 @@ public sealed class GameApp : IDisposable
                 Victory = game.Won,
                 PlayerCount = game.PlayerCount,
                 TotalScore = game.Progress.Sum(p => p.Score),
-
+                Players = config.Stage >= 2 ? game.Progress.Select((p, i) => new SavedPlayer
+                {
+                    Name = settings.Players[i].Name, Score = p.Score, Lives = p.Lives,
+                    Basic = p.LevelBasicKills, Armored = p.LevelArmoredKills
+                }).ToList() : []
             });
             DataFiles.Save(path, results);
         }
@@ -596,5 +600,15 @@ public sealed class SavedResult
     public bool Victory { get; set; }
     public int PlayerCount { get; set; }
     public int TotalScore { get; set; }
+    public List<SavedPlayer> Players { get; set; } = [];
+}
+
+public sealed class SavedPlayer
+{
+    public string Name { get; set; } = "";
+    public int Score { get; set; }
+    public int Lives { get; set; }
+    public int Basic { get; set; }
+    public int Armored { get; set; }
 }
 
