@@ -144,6 +144,63 @@ public sealed class Renderer : IDisposable
         if (armored) Part(-0.16f, 0.23f, 0.32f, 0.10f, White);
     }
 
+    public void Map(GameEngine game)
+    {
+        int tile = game.TileSize;
+        Rect(MapX - 2, MapY - 2, game.Columns * tile + 4, game.Rows * tile + 4, Border);
+        Rect(MapX, MapY, game.Columns * tile, game.Rows * tile, new Color(12, 19, 24));
+        for (int row = 0; row < game.Rows; row++)
+        for (int col = 0; col < game.Columns; col++)
+        {
+            char cell = game.Map[row, col];
+            float x = MapX + col * tile, y = MapY + row * tile;
+            if (cell == '#')
+            {
+                Rect(x + 1, y + 1, tile - 2, tile - 2, new Color(150, 83, 53));
+                for (int band = 0; band < 4; band++)
+                {
+                    Rect(x + 1, y + band * 8 + 6, tile - 2, 2, new Color(70, 47, 37));
+                    Rect(x + (band % 2 == 0 ? 16 : 8), y + band * 8, 2, 8, new Color(70, 47, 37));
+                }
+            }
+            else if (cell == 'S')
+            {
+                Rect(x + 1, y + 1, tile - 2, tile - 2, new Color(98, 116, 128));
+                Rect(x + 4, y + 4, tile - 9, tile - 9, new Color(143, 159, 164));
+                Rect(x + 7, y + 7, 3, 3, White); Rect(x + 22, y + 22, 3, 3, Border);
+            }
+            else if (cell == '~')
+            {
+                Rect(x, y, tile, tile, new Color(28, 71, 101));
+                for (int band = 0; band < 3; band++) Rect(x + 3 + band % 2 * 7, y + 5 + band * 10, 19, 2, new Color(60, 124, 154));
+            }
+            else if (cell == 'B')
+            {
+                Rect(x + 2, y + 2, tile - 4, tile - 4, game.BaseAlive ? new Color(187, 160, 98) : new Color(80, 61, 57));
+                if (game.BaseAlive)
+                {
+                    Rect(x + 7, y + 9, 18, 8, new Color(45, 43, 39));
+                    Rect(x + 12, y + 6, 8, 19, new Color(45, 43, 39));
+                    Rect(x + 4, y + 6, 5, 4, Gold); Rect(x + 23, y + 6, 5, 4, Gold);
+                }
+            }
+        }
+        foreach (Tank tank in game.Tanks)
+        {
+            Color color = tank.IsPlayer ? PlayerColors[GamePlayerColor(tank.PlayerIndex)] : tank.Armored ? Red : new Color(181, 188, 188);
+            TankIcon(MapX + tank.X, MapY + tank.Y, tank.Facing, color, game.TankSize, tank.Armored && tank.Health > 1);
+        }
+        // Листва рисуется последней и частично прячет танки, но не влияет на движение.
+        for (int row = 0; row < game.Rows; row++)
+        for (int col = 0; col < game.Columns; col++)
+            if (game.Map[row, col] == 'G')
+            {
+                float x = MapX + col * tile, y = MapY + row * tile;
+                Rect(x + 2, y + 2, 13, 11, new Color(45, 104, 62, 190));
+                Rect(x + 13, y + 13, 16, 16, new Color(55, 126, 66, 190));
+                Rect(x + 1, y + 20, 8, 9, new Color(75, 148, 77, 190));
+            }
+    }
 
     public Func<int, int> GamePlayerColor { get; set; } = i => i;
 
