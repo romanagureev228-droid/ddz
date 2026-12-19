@@ -492,11 +492,23 @@ public sealed class GameEngine
 
     private void ValidateConfig()
     {
-        // На этом шаге проверяем данные, необходимые для запуска карты.
-        // Полная проверка игровых параметров появится в части 8.
-        if (Config.Levels.Count == 0 || Config.TileSize < 16 || Config.StartingLives < 1)
-            throw new InvalidDataException("Нужны карта, размер клетки и начальные жизни.");
+        if (Config.Levels.Count == 0 || Config.TileSize < 16 || Config.StartingLives < 1 ||
+            !Positive(Config.PlayerSpeed) || !Positive(Config.EnemySpeed) || !Positive(Config.BulletSpeed) ||
+            !Positive(Config.PlayerFireDelay) || !Positive(Config.EnemyFireDelay) || !Positive(Config.SpawnDelay) ||
+            !Positive(Config.BonusLifetime) || !Positive(Config.BonusInterval) || !Positive(Config.FreezeSeconds) ||
+            !Positive(Config.ShieldSeconds) || Config.MaxEnemies < 1 ||
+            Config.BasicScore < 1 || Config.ArmoredScore <= Config.BasicScore ||
+            !float.IsFinite(Config.BonusChance) || Config.BonusChance < 0 || Config.BonusChance > 1 ||
+            !float.IsFinite(Config.RespawnShieldSeconds) || Config.RespawnShieldSeconds < 0)
+            throw new InvalidDataException("Некорректные настройки data/game.json.");
+        foreach (LevelConfig level in Config.Levels)
+            if (level.Enemies < 1 || level.Armored < 0 || level.Armored > level.Enemies ||
+                !Positive(level.SpeedMultiplier) || string.IsNullOrWhiteSpace(level.Map) ||
+                Path.GetFileName(level.Map) != level.Map)
+                throw new InvalidDataException("Некорректные параметры уровня data/game.json.");
     }
+
+    private static bool Positive(float number) => float.IsFinite(number) && number > 0;
 
     private static PlayerProgress CopyProgress(PlayerProgress source) => new()
     {
