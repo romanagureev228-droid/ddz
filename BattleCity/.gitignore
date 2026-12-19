@@ -1,0 +1,14 @@
+bin/
+obj/
+publish/
+Game/
+.vs/
+*.user
+*.suo
+*.tmp
+data/results.json
+gitlog.txt
+commit.patch
+snapshot-info.txt
+VALIDATION.txt
+screenshots/

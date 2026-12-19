@@ -1,0 +1,60 @@
+{
+  "Stage": 1,
+  "TileSize": 32,
+  "StartingLives": 3,
+  "PlayerSpeed": 112,
+  "EnemySpeed": 65,
+  "BulletSpeed": 280,
+  "PlayerFireDelay": 0.32,
+  "EnemyFireDelay": 1.6,
+  "SpawnDelay": 2.2,
+  "MaxEnemies": 4,
+  "BasicScore": 100,
+  "ArmoredScore": 250,
+  "BonusChance": 0.3,
+  "BonusLifetime": 15,
+  "BonusInterval": 22,
+  "FreezeSeconds": 7,
+  "ShieldSeconds": 10,
+  "RespawnShieldSeconds": 2,
+  "Creators": [
+    "Roman Sevvoosh"
+  ],
+  "Levels": [
+    {
+      "Map": "01.txt",
+      "Name": "Передовой рубеж",
+      "SpeedMultiplier": 1.0,
+      "Armored": 1,
+      "Enemies": 10
+    },
+    {
+      "Map": "02.txt",
+      "Name": "Речная переправа",
+      "SpeedMultiplier": 1.03,
+      "Armored": 3,
+      "Enemies": 12
+    },
+    {
+      "Map": "03.txt",
+      "Name": "Лесная засада",
+      "SpeedMultiplier": 1.06,
+      "Armored": 5,
+      "Enemies": 14
+    },
+    {
+      "Map": "04.txt",
+      "Name": "Разрушенный город",
+      "SpeedMultiplier": 1.09,
+      "Armored": 7,
+      "Enemies": 16
+    },
+    {
+      "Map": "05.txt",
+      "Name": "Последний рубеж",
+      "SpeedMultiplier": 1.12,
+      "Armored": 10,
+      "Enemies": 18
+    }
+  ]
+}
