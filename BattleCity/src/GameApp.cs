@@ -68,7 +68,7 @@ public sealed class GameApp : IDisposable
             window.DispatchEvents();
             if (!window.IsOpen) break;
             if (screenshots != null) { elapsed = 0.1f; SmokeBeforeFrame(); }
-            if (screen == Screen.Game && focused) game!.Update(elapsed, new PlayerInput[game!.PlayerCount]);
+            if (screen == Screen.Game && focused) game!.Update(elapsed, screenshots == null ? ReadInput() : new PlayerInput[game!.PlayerCount]);
             Render();
             window.Display();
             if (screenshots != null) SmokeAfterFrame();
@@ -82,6 +82,24 @@ public sealed class GameApp : IDisposable
         selected = 0;
         message = "";
     }
+
+    private PlayerInput[] ReadInput()
+    {
+        var inputs = new PlayerInput[game!.PlayerCount];
+        for (int i = 0; i < inputs.Length; i++)
+        {
+            PlayerSettings keys = settings.Players[i];
+            Direction? direction = null;
+            if (Held(keys.Up)) direction = Direction.Up;
+            else if (Held(keys.Down)) direction = Direction.Down;
+            else if (Held(keys.Left)) direction = Direction.Left;
+            else if (Held(keys.Right)) direction = Direction.Right;
+            inputs[i] = new PlayerInput(direction, false);
+        }
+        return inputs;
+    }
+
+    private static bool Held(string key) => Enum.TryParse(key, out Keyboard.Key code) && Keyboard.IsKeyPressed(code);
 
     private void OnKey(Keyboard.Key key)
     {
@@ -325,7 +343,7 @@ public sealed class GameApp : IDisposable
         draw.Center("BATTLE CITY", 112, 64, Renderer.Gold);
         draw.Center("ЗАЩИТИ ШТАБ. ОСТАНОВИ ПРОТИВНИКА.", 205, 17, Renderer.White);
         for (int i = 0; i < menu.Length; i++) draw.MenuButton(menu[i], i, selected, 270 + i * 70, 470);
-        draw.Center("ШАГ 02 • КАРТА И НАСТРОЙКИ", 669, 17, Renderer.Muted);
+        draw.Center("ШАГ 03 • ДВИЖЕНИЕ И СТОЛКНОВЕНИЯ", 669, 17, Renderer.Muted);
         draw.Center("↑ ↓  ВЫБОР     ENTER  ПОДТВЕРДИТЬ     МЫШЬ", 740, 16, Renderer.Muted);
         draw.Label("УЧЕБНЫЙ ПРОЕКТ", 60, 790, 12, Renderer.Muted);
         draw.Label("ЛОКАЛЬНАЯ ИГРА НА ОДНОЙ КЛАВИАТУРЕ", 603, 790, 12, Renderer.Muted);
@@ -384,10 +402,10 @@ public sealed class GameApp : IDisposable
         {
             PlayerSettings p = settings.Players[i];
             draw.TankIcon(44, 726 + i * 32, Direction.Up, Renderer.PlayerColors[p.Color], 18, false);
-            draw.FitLabel(p.Name + ": предварительный просмотр", 66, 714 + i * 32, 586, 15, Renderer.White);
+            draw.FitLabel(p.Name + ":  " + string.Join(" / ", p.Keys().Take(4).Select(ShortKey)), 66, 714 + i * 32, 586, 15, Renderer.White);
         }
         draw.Label("ESC  ГЛАВНОЕ МЕНЮ", 676, 716, 14, Renderer.Muted);
-        draw.Label("ШАГ 02 • КАРТА И НАСТРОЙКИ", 32, 793, 14, Renderer.Muted);
+        draw.Label("ШАГ 03 • ДВИЖЕНИЕ И СТОЛКНОВЕНИЯ", 32, 793, 14, Renderer.Muted);
     }
 
     // Режим проверки создаёт настоящее окно, сохраняет кадры и закрывается сам.

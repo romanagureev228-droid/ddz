@@ -7,11 +7,7 @@ public static class Program
     {
         try
         {
-            if (args.Contains("--self-test"))
-            {
-                File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "self-test-results.txt"), "Проверки правил добавляются на шаге 03.\n");
-                return 2;
-            }
+            if (args.Contains("--self-test")) return SelfTests.Run(DataFiles.Root);
             string? screenshots = null;
             int index = Array.IndexOf(args, "--smoke-test");
             if (index >= 0)
