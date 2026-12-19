@@ -183,7 +183,15 @@ public sealed class Renderer : IDisposable
                     Rect(x + 12, y + 6, 8, 19, new Color(45, 43, 39));
                     Rect(x + 4, y + 6, 5, 4, Gold); Rect(x + 23, y + 6, 5, 4, Gold);
                 }
+                if (game.ShieldRemaining > 0) Outline(x, y, tile, tile, Green);
             }
+        }
+        foreach (Bonus bonus in game.Bonuses)
+        {
+            float x = MapX + bonus.X - 12, y = MapY + bonus.Y - 12;
+            Color color = bonus.Kind == BonusKind.Life ? Green : bonus.Kind == BonusKind.Freeze ? Blue : Gold;
+            Rect(x, y, 24, 24, color);
+            Label(bonus.Kind == BonusKind.Life ? "+" : bonus.Kind == BonusKind.Freeze ? "T" : "S", x + 5, y - 1, 20, new Color(15, 25, 30));
         }
         foreach (Tank tank in game.Tanks)
         {
