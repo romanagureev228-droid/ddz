@@ -69,6 +69,28 @@ public static class SelfTests
             Tick(f.Game, 0.6f, new(Direction.Right, false));
             Check(b.X - a.X >= f.Game.TankSize - 0.1f, "Столкновение двух игроков");
         });
+        Test("Обычный враг: одно попадание, очки и победа", () =>
+        {
+            using var f = new Fixture();
+            Tank e = f.Enemy();
+            Shot(f.Game, e.X, e.Y + 14, Direction.Up, 0);
+            Check(!f.Game.Tanks.Contains(e), "Враг уничтожен");
+            Check(f.Game.Progress[0].Score == f.Config.BasicScore, "Очки за обычный танк");
+            Check(f.Game.Progress[0].LevelBasicKills == 1, "Счётчик обычных танков");
+            Check(f.Game.LevelFinished && f.Game.Won && f.Game.RemainingEnemies == 0, "Уровень выигран");
+        });
+        Test("Броня: два попадания и повышенные очки", () =>
+        {
+            using var f = new Fixture();
+            Tank e = f.Enemy(); e.Health = 2; e.Armored = true;
+            Shot(f.Game, e.X, e.Y + 14, Direction.Up, 0);
+            Check(f.Game.Tanks.Contains(e) && e.Health == 1, "Первое попадание снимает броню");
+            Check(f.Game.Progress[0].Score == 0, "Нет очков до уничтожения");
+            Shot(f.Game, e.X, e.Y + 14, Direction.Up, 0);
+            Check(!f.Game.Tanks.Contains(e), "Второе попадание уничтожает танк");
+            Check(f.Game.Progress[0].Score == f.Config.ArmoredScore, "Очки за бронетанк");
+            Check(f.Game.Progress[0].LevelArmoredKills == 1, "Счётчик бронетанков");
+        });
         Test("Пули разрушают кирпич, сталь остаётся", () =>
         {
             foreach (char wall in new[] { '#', 'S' })
@@ -86,6 +108,38 @@ public static class SelfTests
             f.Game.Map[5, 6] = '~';
             Shot(f.Game, 188, 176, Direction.Right, 0);
             Check(f.Game.Map[5, 6] == '~' && f.Game.Bullets.Count == 1, "Вода пропускает пулю");
+        });
+        Test("Своя пуля и пуля врага могут уничтожить штаб", () =>
+        {
+            foreach (int owner in new[] { -1, 0 })
+            {
+                using var f = new Fixture();
+                Shot(f.Game, f.Game.BaseX, f.Game.BaseY - 18, Direction.Down, owner);
+                Check(!f.Game.BaseAlive && f.Game.LevelFinished && !f.Game.Won, "Поражение при попадании в штаб");
+            }
+        });
+        Test("Попадание уменьшает жизни, последний танк завершает игру", () =>
+        {
+            using var f = new Fixture();
+            for (int lives = 2; lives >= 0; lives--)
+            {
+                Tank p = Player(f.Game); p.Invulnerable = 0;
+                Shot(f.Game, p.X, p.Y - 14, Direction.Down, -1);
+                Check(f.Game.Progress[0].Lives == lives, "Остаток жизней " + lives);
+                if (lives > 0)
+                {
+                    Tick(f.Game, 0.75f);
+                    Check(Player(f.Game).Invulnerable > 0, "Защита возрождения");
+                }
+            }
+            Check(f.Game.LevelFinished && !f.Game.Won, "Поражение при нуле жизней");
+        });
+        Test("Очки за уничтожение записываются стрелявшему игроку", () =>
+        {
+            using var f = new Fixture(2);
+            Tank e = f.Enemy();
+            Shot(f.Game, e.X, e.Y + 14, Direction.Up, 1);
+            Check(f.Game.Progress[1].Score == f.Config.BasicScore && f.Game.Progress[0].Score == 0, "Раздельный счёт");
         });
         Log($"ИТОГО: успешно {passed}, ошибок {failed}.");
         File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "self-test-results.txt"), report);

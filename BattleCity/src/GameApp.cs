@@ -4,7 +4,7 @@ using SFML.Window;
 
 namespace BattleCity;
 
-public enum Screen { Menu, About, Settings, ExitConfirm, Game }
+public enum Screen { Menu, About, Settings, ExitConfirm, Game, EndNotice }
 
 // Интерфейс этого снимка содержит только возможности уже выполненных шагов.
 public sealed class GameApp : IDisposable
@@ -69,6 +69,7 @@ public sealed class GameApp : IDisposable
             if (!window.IsOpen) break;
             if (screenshots != null) { elapsed = 0.1f; SmokeBeforeFrame(); }
             if (screen == Screen.Game && focused) game!.Update(elapsed, screenshots == null ? ReadInput() : new PlayerInput[game!.PlayerCount]);
+            if (screen == Screen.Game && game!.LevelFinished) screen = Screen.EndNotice;
             Render();
             window.Display();
             if (screenshots != null) SmokeAfterFrame();
@@ -110,7 +111,7 @@ public sealed class GameApp : IDisposable
             if (key is Keyboard.Key.Enter or Keyboard.Key.Escape) { screen = Screen.Menu; selected = 0; }
             return;
         }
-
+        if (screen == Screen.EndNotice) { if (key == Keyboard.Key.Enter) { game = null; screen = Screen.Menu; selected = 0; } return; }
         if (screen == Screen.ExitConfirm)
         {
             if (key is Keyboard.Key.Left or Keyboard.Key.Right or Keyboard.Key.Up or Keyboard.Key.Down) selected = 1 - selected;
@@ -330,7 +331,12 @@ public sealed class GameApp : IDisposable
             case Screen.About: DrawAbout(); break;
             case Screen.ExitConfirm: DrawConfirm(); break;
             case Screen.Settings: DrawSettings(); break;
-
+            case Screen.EndNotice:
+                draw.Overlay(); draw.Panel(210, 260, 580, 320);
+                draw.Center(game!.Won ? "УРОВЕНЬ ПРОЙДЕН" : "ИГРА ОКОНЧЕНА", 310, 30, game.Won ? Renderer.Green : Renderer.Red);
+                draw.Center("Общий счёт: " + game.Progress.Sum(p => p.Score), 395, 24, Renderer.White);
+                draw.Center("ENTER — ГЛАВНОЕ МЕНЮ", 490, 18, Renderer.Muted);
+                break;
 
         }
     }
@@ -343,7 +349,7 @@ public sealed class GameApp : IDisposable
         draw.Center("BATTLE CITY", 112, 64, Renderer.Gold);
         draw.Center("ЗАЩИТИ ШТАБ. ОСТАНОВИ ПРОТИВНИКА.", 205, 17, Renderer.White);
         for (int i = 0; i < menu.Length; i++) draw.MenuButton(menu[i], i, selected, 270 + i * 70, 470);
-        draw.Center("ШАГ 04 • ПРОТИВНИКИ И СТРЕЛЬБА", 669, 17, Renderer.Muted);
+        draw.Center("ШАГ 05 • ПОПАДАНИЯ, ЖИЗНИ И ОЧКИ", 669, 17, Renderer.Muted);
         draw.Center("↑ ↓  ВЫБОР     ENTER  ПОДТВЕРДИТЬ     МЫШЬ", 740, 16, Renderer.Muted);
         draw.Label("УЧЕБНЫЙ ПРОЕКТ", 60, 790, 12, Renderer.Muted);
         draw.Label("ЛОКАЛЬНАЯ ИГРА НА ОДНОЙ КЛАВИАТУРЕ", 603, 790, 12, Renderer.Muted);
@@ -393,7 +399,9 @@ public sealed class GameApp : IDisposable
             draw.TankIcon(702, y + 16, Direction.Up, color, 24, false);
             draw.Label(settings.Players[i].Name, 731, y, 18, color);
             draw.Label("ЖИЗНИ " + p.Lives, 731, y + 31, 15, p.Lives > 0 ? Renderer.White : Renderer.Red);
+            if (g.PlayerCount == 1) draw.Label("СЧЁТ  " + p.Score, 731, y + 56, 15, Renderer.Muted);
         }
+        if (g.PlayerCount == 2) draw.Label("ОБЩИЙ СЧЁТ  " + g.Progress.Sum(p => p.Score), 684, 568, 16, Renderer.Gold);
         draw.Line(684, 596, 948, 596, Renderer.Border);
         draw.Flag(695, 622);
         draw.Label("УРОВЕНЬ " + (g.LevelIndex + 1) + " / " + config.Levels.Count, 731, 615, 20, Renderer.White);
@@ -405,7 +413,7 @@ public sealed class GameApp : IDisposable
             draw.FitLabel(p.Name + ":  " + string.Join(" / ", p.Keys().Take(4).Select(ShortKey)) + "   •   ОГОНЬ " + ShortKey(p.Fire), 66, 714 + i * 32, 586, 15, Renderer.White);
         }
         draw.Label("ESC  ГЛАВНОЕ МЕНЮ", 676, 716, 14, Renderer.Muted);
-        draw.Label("ШАГ 04 • ПРОТИВНИКИ И СТРЕЛЬБА", 32, 793, 14, Renderer.Muted);
+        draw.Label("ШАГ 05 • ПОПАДАНИЯ, ЖИЗНИ И ОЧКИ", 32, 793, 14, Renderer.Muted);
     }
 
     // Режим проверки создаёт настоящее окно, сохраняет кадры и закрывается сам.
@@ -417,7 +425,7 @@ public sealed class GameApp : IDisposable
 
             case 70: screen = Screen.Settings; break;
             case 90: StartGame(2); break;
-
+            case 130: screen = Screen.EndNotice; break;
             case 150: screen = Screen.About; break;
             case 170: AskExit(); break;
         }
@@ -428,7 +436,7 @@ public sealed class GameApp : IDisposable
         string? name = smokeFrame switch
         {
             10 => "01-menu", 45 => "02-game", 80 => "04-settings",
-            120 => "05-coop", 160 => "07-about", 180 => "08-exit", _ => null
+            120 => "05-coop", 140 => "06-round-result", 160 => "07-about", 180 => "08-exit", _ => null
         };
         if (name != null)
         {

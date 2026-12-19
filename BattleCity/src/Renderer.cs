@@ -189,6 +189,7 @@ public sealed class Renderer : IDisposable
         {
             Color color = tank.IsPlayer ? PlayerColors[GamePlayerColor(tank.PlayerIndex)] : tank.Armored ? Red : new Color(181, 188, 188);
             TankIcon(MapX + tank.X, MapY + tank.Y, tank.Facing, color, game.TankSize, tank.Armored && tank.Health > 1);
+            if (tank.Invulnerable > 0) Outline(MapX + tank.X - 15, MapY + tank.Y - 15, 30, 30, Blue);
         }
         foreach (Bullet bullet in game.Bullets) Rect(MapX + bullet.X - 3, MapY + bullet.Y - 3, 6, 6, bullet.Owner >= 0 ? Gold : Red);
         // Листва рисуется последней и частично прячет танки, но не влияет на движение.
