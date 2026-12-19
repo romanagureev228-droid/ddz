@@ -20,6 +20,27 @@ public static class SelfTests
             Check(f.Game.Tanks.Count(t => t.IsPlayer) == 2, "Два танка");
             Check(f.Game.Tanks.Where(t => t.IsPlayer).Select(t => (t.X, t.Y)).Distinct().Count() == 2, "Разные позиции");
         });
+        Test("Враг появляется только на свободном месте сверху", () =>
+        {
+            using var f = new Fixture();
+            for (int row = 0; row < 3; row++)
+                for (int col = 0; col < 19; col++) f.Game.Map[row, col] = 'S';
+            Tick(f.Game, 0.2f);
+            Check(f.Game.EnemiesAlive == 0 && f.Game.EnemiesToSpawn == 1, "Заблокированное появление отложено");
+            f.Game.Map[0, 5] = '.';
+            Tick(f.Game, 0.05f);
+            Tank e = f.Game.Tanks.First(t => !t.IsPlayer);
+            Check((int)(e.X / 32) == 5 && (int)(e.Y / 32) == 0, "Выбрано свободное место");
+        });
+        Test("Бот периодически стреляет", () =>
+        {
+            using var f = new Fixture();
+            Tank e = f.Enemy();
+            f.Config.EnemyFireDelay = 0.05f;
+            e.FireCooldown = 0;
+            Tick(f.Game, 0.2f);
+            Check(f.Game.Bullets.Count(b => b.Owner == -1) >= 2, "Повторная стрельба бота");
+        });
         Test("Граница карты и движение", () =>
         {
             using var f = new Fixture();
@@ -47,6 +68,24 @@ public static class SelfTests
             a.X = 176; a.Y = 176; b.X = 208; b.Y = 176;
             Tick(f.Game, 0.6f, new(Direction.Right, false));
             Check(b.X - a.X >= f.Game.TankSize - 0.1f, "Столкновение двух игроков");
+        });
+        Test("Пули разрушают кирпич, сталь остаётся", () =>
+        {
+            foreach (char wall in new[] { '#', 'S' })
+            {
+                using var f = new Fixture();
+                f.Game.Map[5, 6] = wall;
+                Shot(f.Game, 188, 176, Direction.Right, 0);
+                Check(f.Game.Map[5, 6] == (wall == '#' ? '.' : 'S'), "Поведение стены " + wall);
+                Check(f.Game.Bullets.Count == 0, "Стена поглощает пулю");
+            }
+        });
+        Test("Пули пролетают над водой", () =>
+        {
+            using var f = new Fixture();
+            f.Game.Map[5, 6] = '~';
+            Shot(f.Game, 188, 176, Direction.Right, 0);
+            Check(f.Game.Map[5, 6] == '~' && f.Game.Bullets.Count == 1, "Вода пропускает пулю");
         });
         Log($"ИТОГО: успешно {passed}, ошибок {failed}.");
         File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "self-test-results.txt"), report);

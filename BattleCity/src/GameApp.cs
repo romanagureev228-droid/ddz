@@ -94,7 +94,7 @@ public sealed class GameApp : IDisposable
             else if (Held(keys.Down)) direction = Direction.Down;
             else if (Held(keys.Left)) direction = Direction.Left;
             else if (Held(keys.Right)) direction = Direction.Right;
-            inputs[i] = new PlayerInput(direction, false);
+            inputs[i] = new PlayerInput(direction, Held(keys.Fire));
         }
         return inputs;
     }
@@ -343,7 +343,7 @@ public sealed class GameApp : IDisposable
         draw.Center("BATTLE CITY", 112, 64, Renderer.Gold);
         draw.Center("ЗАЩИТИ ШТАБ. ОСТАНОВИ ПРОТИВНИКА.", 205, 17, Renderer.White);
         for (int i = 0; i < menu.Length; i++) draw.MenuButton(menu[i], i, selected, 270 + i * 70, 470);
-        draw.Center("ШАГ 03 • ДВИЖЕНИЕ И СТОЛКНОВЕНИЯ", 669, 17, Renderer.Muted);
+        draw.Center("ШАГ 04 • ПРОТИВНИКИ И СТРЕЛЬБА", 669, 17, Renderer.Muted);
         draw.Center("↑ ↓  ВЫБОР     ENTER  ПОДТВЕРДИТЬ     МЫШЬ", 740, 16, Renderer.Muted);
         draw.Label("УЧЕБНЫЙ ПРОЕКТ", 60, 790, 12, Renderer.Muted);
         draw.Label("ЛОКАЛЬНАЯ ИГРА НА ОДНОЙ КЛАВИАТУРЕ", 603, 790, 12, Renderer.Muted);
@@ -402,10 +402,10 @@ public sealed class GameApp : IDisposable
         {
             PlayerSettings p = settings.Players[i];
             draw.TankIcon(44, 726 + i * 32, Direction.Up, Renderer.PlayerColors[p.Color], 18, false);
-            draw.FitLabel(p.Name + ":  " + string.Join(" / ", p.Keys().Take(4).Select(ShortKey)), 66, 714 + i * 32, 586, 15, Renderer.White);
+            draw.FitLabel(p.Name + ":  " + string.Join(" / ", p.Keys().Take(4).Select(ShortKey)) + "   •   ОГОНЬ " + ShortKey(p.Fire), 66, 714 + i * 32, 586, 15, Renderer.White);
         }
         draw.Label("ESC  ГЛАВНОЕ МЕНЮ", 676, 716, 14, Renderer.Muted);
-        draw.Label("ШАГ 03 • ДВИЖЕНИЕ И СТОЛКНОВЕНИЯ", 32, 793, 14, Renderer.Muted);
+        draw.Label("ШАГ 04 • ПРОТИВНИКИ И СТРЕЛЬБА", 32, 793, 14, Renderer.Muted);
     }
 
     // Режим проверки создаёт настоящее окно, сохраняет кадры и закрывается сам.
