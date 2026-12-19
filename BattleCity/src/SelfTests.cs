@@ -134,6 +134,22 @@ public static class SelfTests
             }
             Check(f.Game.LevelFinished && !f.Game.Won, "Поражение при нуле жизней");
         });
+        Test("Второй игрок продолжает после потери первого", () =>
+        {
+            using var f = new Fixture(2);
+            Tank p = Player(f.Game); p.Invulnerable = 0;
+            f.Game.Progress[0].Lives = 1;
+            Shot(f.Game, p.X, p.Y - 14, Direction.Down, -1);
+            Check(f.Game.Progress[0].Lives == 0 && !f.Game.LevelFinished, "Игра продолжается");
+            Check(f.Game.Tanks.Any(t => t.PlayerIndex == 1), "Второй игрок жив");
+        });
+        Test("Товарищ не получает урон от своей команды", () =>
+        {
+            using var f = new Fixture(2);
+            Tank p = Player(f.Game, 1); p.Invulnerable = 0;
+            Shot(f.Game, p.X, p.Y - 14, Direction.Down, 0);
+            Check(f.Game.Progress[1].Lives == 3, "Дружественный огонь по танкам отключён");
+        });
         Test("Бонус жизни действует на подобравшего игрока", () =>
         {
             using var f = new Fixture(2);
@@ -180,12 +196,47 @@ public static class SelfTests
             Shot(f.Game, e.X, e.Y + 14, Direction.Up, 0);
             Check(f.Game.Bonuses.Count == 1, "Гарантированный шанс бонуса");
         });
+        Test("Периодические бонусы появляются на свободной клетке", () =>
+        {
+            using var f = new Fixture();
+            f.Config.BonusInterval = 0.05f;
+            f.Game.RestartLevel();
+            Tick(f.Game, 0.2f);
+            Check(f.Game.Bonuses.Count > 0, "Периодический бонус");
+            Check(f.Game.Bonuses.All(b => f.Game.Map[(int)(b.Y / 32), (int)(b.X / 32)] == '.'), "Бонус доступен");
+        });
         Test("Очки за уничтожение записываются стрелявшему игроку", () =>
         {
             using var f = new Fixture(2);
             Tank e = f.Enemy();
             Shot(f.Game, e.X, e.Y + 14, Direction.Up, 1);
             Check(f.Game.Progress[1].Score == f.Config.BasicScore && f.Game.Progress[0].Score == 0, "Раздельный счёт");
+        });
+        Test("Рестарт восстанавливает состояние начала уровня", () =>
+        {
+            using var f = new Fixture();
+            f.Game.Progress[0].Lives = 1; f.Game.Progress[0].Score = 999;
+            f.Game.Map[5, 5] = '#';
+            f.Game.RestartLevel();
+            Check(f.Game.Progress[0].Lives == 3 && f.Game.Progress[0].Score == 0, "Жизни и очки восстановлены");
+            Check(f.Game.Map[5, 5] == '.' && f.Game.Bullets.Count == 0 && f.Game.Bonuses.Count == 0, "Карта и объекты сброшены");
+        });
+        Test("Все пять уровней проходятся последовательно", () =>
+        {
+            using var f = new Fixture();
+            for (int i = 0; i < 5; i++)
+            {
+                Check(f.Game.LevelIndex == i, "Номер уровня " + (i + 1));
+                Tank e = f.Enemy();
+                Shot(f.Game, e.X, e.Y + 14, Direction.Up, 0);
+                Check(f.Game.Won && f.Game.LevelFinished, "Победа на уровне " + (i + 1));
+                Check(f.Game.Progress[0].Score == (i + 1) * f.Config.BasicScore, "Накопленный счёт");
+                if (i < 4)
+                {
+                    f.Game.NextLevel();
+                    Check(f.Game.Progress[0].LevelBasicKills == 0, "Статистика уровня сброшена");
+                }
+            }
         });
         Log($"ИТОГО: успешно {passed}, ошибок {failed}.");
         File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "self-test-results.txt"), report);
