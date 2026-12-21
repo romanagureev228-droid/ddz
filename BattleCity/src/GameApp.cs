@@ -495,6 +495,19 @@ public sealed class GameApp : IDisposable
             draw.Label(names[row], 98, 316 + row * 46, 16, row == 4 ? Renderer.Gold : Renderer.Muted);
             draw.Line(98, 350 + row * 46, 900, 350 + row * 46, Renderer.Border);
         }
+        if (config.Stage >= 2)
+        {
+            for (int i = 0; i < g.PlayerCount; i++)
+            {
+                PlayerProgress p = g.Progress[i];
+                float x = 500 + i * 205;
+                draw.Label(settings.Players[i].Name, x, 265, 18, Renderer.PlayerColors[settings.Players[i].Color]);
+                int[] values = [p.LevelBasicKills, p.LevelArmoredKills, p.LevelBasicKills + p.LevelArmoredKills,
+                    p.LevelBasicKills * config.BasicScore + p.LevelArmoredKills * config.ArmoredScore, p.Score, p.Lives];
+                for (int row = 0; row < values.Length; row++) draw.Label(values[row].ToString(), x + 35, 316 + row * 46, 20, Renderer.White);
+            }
+        }
+        else
         {
             draw.Label("ОБЩИЙ РЕЗУЛЬТАТ", 575, 265, 18, Renderer.Gold);
             int basic = g.Progress.Sum(p => p.LevelBasicKills), armored = g.Progress.Sum(p => p.LevelArmoredKills);
