@@ -116,7 +116,7 @@ public sealed class GameEngine
         if (!frozen)
         {
             spawnWait -= dt;
-            int maximum = Config.MaxEnemies;
+            int maximum = Config.MaxEnemies + (HardCoop ? Config.CoopExtraActive : 0);
             if (spawnWait <= 0 && EnemiesAlive < maximum && enemyQueue.Count > 0 && SpawnEnemy())
                 spawnWait = Config.SpawnDelay;
         }
