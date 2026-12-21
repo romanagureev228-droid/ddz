@@ -8,7 +8,7 @@ public enum BonusKind { Life, Freeze, Shield }
 
 public sealed class GameConfig
 {
-    public int Stage { get; set; } = 1;
+    public int Stage { get; set; } = 2;
     public int TileSize { get; set; } = 32;
     public int StartingLives { get; set; } = 3;
     public float PlayerSpeed { get; set; } = 112;
@@ -26,6 +26,10 @@ public sealed class GameConfig
     public float FreezeSeconds { get; set; } = 7;
     public float ShieldSeconds { get; set; } = 10;
     public float RespawnShieldSeconds { get; set; } = 2;
+    public int CoopExtraEnemies { get; set; } = 6;
+    public int CoopExtraArmored { get; set; } = 3;
+    public int CoopExtraActive { get; set; } = 2;
+    public float CoopSpeedMultiplier { get; set; } = 1.12f;
     public string[] Creators { get; set; } = ["Учебный проект Battle City", "Укажите свои имена в data/game.json"];
     public List<LevelConfig> Levels { get; set; } = [];
 }

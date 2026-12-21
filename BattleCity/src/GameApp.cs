@@ -511,8 +511,8 @@ public sealed class GameApp : IDisposable
             config.PlayerSpeed <= 0 || config.EnemySpeed <= 0 || config.BulletSpeed <= 0 || config.SpawnDelay <= 0 ||
             config.MaxEnemies < 1 || config.PlayerFireDelay <= 0 || config.EnemyFireDelay <= 0 || config.BonusInterval <= 0 ||
             config.BonusChance is < 0 or > 1 || config.BonusLifetime <= 0 || config.FreezeSeconds <= 0 || config.ShieldSeconds <= 0 ||
-            config.RespawnShieldSeconds < 0 ||
-            config.BasicScore < 1 || config.ArmoredScore <= config.BasicScore)
+            config.RespawnShieldSeconds < 0 || config.CoopSpeedMultiplier <= 0 || config.CoopExtraEnemies < 0 ||
+            config.CoopExtraArmored < 0 || config.CoopExtraActive < 0 || config.BasicScore < 1 || config.ArmoredScore <= config.BasicScore)
             throw new InvalidDataException("Некорректный data/game.json: нужны 5 уровней, TileSize=32 и положительные параметры.");
         foreach (LevelConfig level in config.Levels)
         {

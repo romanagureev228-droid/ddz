@@ -34,6 +34,7 @@ public sealed class GameEngine
     private PlayerProgress[] levelStart = [];
     private float spawnWait;
     private float bonusWait;
+    private bool HardCoop => PlayerCount == 2 && Config.Stage >= 2;
 
     public GameEngine(GameConfig config, string dataRoot, int playerCount, int? seed = null)
     {
@@ -496,7 +497,8 @@ public sealed class GameEngine
             !Positive(Config.PlayerSpeed) || !Positive(Config.EnemySpeed) || !Positive(Config.BulletSpeed) ||
             !Positive(Config.PlayerFireDelay) || !Positive(Config.EnemyFireDelay) || !Positive(Config.SpawnDelay) ||
             !Positive(Config.BonusLifetime) || !Positive(Config.BonusInterval) || !Positive(Config.FreezeSeconds) ||
-            !Positive(Config.ShieldSeconds) || Config.MaxEnemies < 1 ||
+            !Positive(Config.ShieldSeconds) || !Positive(Config.CoopSpeedMultiplier) || Config.MaxEnemies < 1 ||
+            Config.CoopExtraActive < 0 || Config.CoopExtraEnemies < 0 || Config.CoopExtraArmored < 0 ||
             Config.BasicScore < 1 || Config.ArmoredScore <= Config.BasicScore ||
             !float.IsFinite(Config.BonusChance) || Config.BonusChance < 0 || Config.BonusChance > 1 ||
             !float.IsFinite(Config.RespawnShieldSeconds) || Config.RespawnShieldSeconds < 0)
