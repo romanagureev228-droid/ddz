@@ -370,7 +370,7 @@ public sealed class GameApp : IDisposable
         draw.Center("BATTLE CITY", 112, 64, Renderer.Gold);
         draw.Center("ЗАЩИТИ ШТАБ. ОСТАНОВИ ПРОТИВНИКА.", 205, 17, Renderer.White);
         for (int i = 0; i < menu.Length; i++) draw.MenuButton(menu[i], i, selected, 270 + i * 70, 470);
-        draw.Center("Базовая игра • 5 уровней • 1–2 игрока", 669, 17, Renderer.Muted);
+        draw.Center(config.Stage == 1 ? "Базовая игра • 5 уровней • 1–2 игрока" : "Совместная защита • выше сложность • личный счёт", 669, 17, Renderer.Muted);
         draw.Center("↑ ↓  ВЫБОР     ENTER  ПОДТВЕРДИТЬ     МЫШЬ", 740, 16, Renderer.Muted);
         draw.Label("УЧЕБНЫЙ ПРОЕКТ", 60, 790, 12, Renderer.Muted);
         draw.Label("ЛОКАЛЬНАЯ ИГРА НА ОДНОЙ КЛАВИАТУРЕ", 603, 790, 12, Renderer.Muted);
@@ -402,13 +402,13 @@ public sealed class GameApp : IDisposable
             draw.TankIcon(702, y + 16, Direction.Up, color, 24, false);
             draw.Label(settings.Players[i].Name, 731, y, 18, color);
             draw.Label("ЖИЗНИ " + p.Lives, 731, y + 31, 15, p.Lives > 0 ? Renderer.White : Renderer.Red);
-            if (g.PlayerCount == 1) draw.Label("СЧЁТ  " + p.Score, 731, y + 56, 15, Renderer.Muted);
+            if (config.Stage >= 2 || g.PlayerCount == 1) draw.Label("СЧЁТ  " + p.Score, 731, y + 56, 15, Renderer.Muted);
         }
-        if (g.PlayerCount == 2) draw.Label("ОБЩИЙ СЧЁТ  " + g.Progress.Sum(p => p.Score), 684, 568, 16, Renderer.Gold);
+        if (config.Stage == 1 && g.PlayerCount == 2) draw.Label("ОБЩИЙ СЧЁТ  " + g.Progress.Sum(p => p.Score), 684, 568, 16, Renderer.Gold);
         draw.Line(684, 596, 948, 596, Renderer.Border);
         draw.Flag(695, 622);
         draw.Label("УРОВЕНЬ " + (g.LevelIndex + 1) + " / " + config.Levels.Count, 731, 615, 20, Renderer.White);
-        draw.Label("ЗАЩИТА ШТАБА", 684, 660, 13, Renderer.Muted);
+        draw.Label(g.PlayerCount == 2 && config.Stage >= 2 ? "УСИЛЕННЫЙ ПРОТИВНИК" : "ЗАЩИТА ШТАБА", 684, 660, 13, Renderer.Muted);
         for (int i = 0; i < g.PlayerCount; i++)
         {
             PlayerSettings p = settings.Players[i];

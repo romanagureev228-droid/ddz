@@ -378,6 +378,23 @@ public static class SelfTests
             Tick(oldSolo.Game, 0.1f); Tick(newSolo.Game, 0.1f);
             Check(Math.Abs(a.X - b.X) < 0.001f && Math.Abs(a.FireCooldown - b.FireCooldown) < 0.001f, "Прежние движение и стрельба одиночного врага");
         });
+        Test("Два игрока получают собственные очки за разные типы врагов", () =>
+        {
+            using var f = new Fixture(2, 2, c =>
+            {
+                c.Levels[0].Enemies = 2; c.Levels[0].Armored = 1; c.MaxEnemies = 2;
+                c.CoopExtraEnemies = c.CoopExtraArmored = c.CoopExtraActive = 0; c.SpawnDelay = 0.01f;
+            });
+            Tick(f.Game, 0.1f);
+            Tank basic = f.Game.Tanks.First(t => !t.IsPlayer && !t.Armored);
+            Tank armored = f.Game.Tanks.First(t => !t.IsPlayer && t.Armored);
+            basic.X = 400; basic.Y = 176; armored.X = 400; armored.Y = 240;
+            Shot(f.Game, basic.X, basic.Y + 14, Direction.Up, 0);
+            Shot(f.Game, armored.X, armored.Y + 14, Direction.Up, 1);
+            Shot(f.Game, armored.X, armored.Y + 14, Direction.Up, 1);
+            Check(f.Game.Progress[0].Score == 100 && f.Game.Progress[1].Score == 250, "Личные очки различаются и не смешиваются");
+            Check(f.Game.Progress[0].LevelBasicKills == 1 && f.Game.Progress[1].LevelArmoredKills == 1, "Личные типы уничтожений");
+        });
         Log($"ИТОГО: успешно {passed}, ошибок {failed}.");
         File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "self-test-results.txt"), report);
         return failed == 0 ? 0 : 1;
