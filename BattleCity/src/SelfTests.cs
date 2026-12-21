@@ -411,6 +411,34 @@ public static class SelfTests
             Check(f.Game.Progress[0].Score == 100 && f.Game.Progress[1].Score == 250, "Рестарт восстановил два личных счёта");
             Check(f.Game.Progress[0].Lives == 2 && f.Game.Progress[1].Lives == 1 && f.Game.Tanks.Count(t => t.IsPlayer) == 2, "Рестарт восстановил обоих игроков");
         });
+        Test("JSON сохраняет личные результаты и одиночного участника", () =>
+        {
+            using var f = new Fixture();
+            string path = Path.Combine(f.Root, "results.json");
+            List<SavedResult> records =
+            [
+                new() { Stage = 2, Level = 3, Victory = true, PlayerCount = 2, TotalScore = 600,
+                    Players = [new() { Name = "Первый", Score = 100, Lives = 3, Basic = 1 },
+                               new() { Name = "Второй", Score = 500, Lives = 2, Armored = 2 }] },
+                new() { Stage = 2, Level = 1, Victory = false, PlayerCount = 1, TotalScore = 250,
+                    Players = [new() { Name = "Один", Score = 250, Lives = 0, Armored = 1 }] }
+            ];
+            DataFiles.Save(path, records);
+            List<SavedResult> saved = DataFiles.Read<List<SavedResult>>(path);
+            Check(saved.Count == 2 && saved[0].Players.Count == 2 && saved[1].Players.Count == 1, "Число партий и участников сохранилось");
+            Check(saved[0].Players[0].Name == "Первый" && saved[0].Players[0].Score == 100 && saved[0].Players[0].Basic == 1, "Первый результат сохранился отдельно");
+            Check(saved[0].Players[1].Name == "Второй" && saved[0].Players[1].Score == 500 && saved[0].Players[1].Armored == 2 && saved[0].Players[1].Lives == 2, "Второй результат сохранился отдельно");
+            Check(saved[1].Players[0].Lives == 0 && !saved[1].Victory && saved[1].TotalScore == 250, "Одиночное поражение сохранилось");
+        });
+        Test("Старые общие результаты читаются без списка игроков", () =>
+        {
+            using var f = new Fixture();
+            string path = Path.Combine(f.Root, "old-results.json");
+            File.WriteAllText(path, "[{\"Stage\":1,\"Level\":2,\"Victory\":true,\"PlayerCount\":2,\"TotalScore\":350}]");
+            SavedResult saved = DataFiles.Read<List<SavedResult>>(path).Single();
+            Check(saved.Stage == 1 && saved.Level == 2 && saved.Victory && saved.TotalScore == 350, "Прежняя статистика прочиталась");
+            Check(saved.Players.Count == 0, "Для старой записи список участников пуст");
+        });
         Log($"ИТОГО: успешно {passed}, ошибок {failed}.");
         File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "self-test-results.txt"), report);
         return failed == 0 ? 0 : 1;
