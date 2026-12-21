@@ -439,6 +439,29 @@ public static class SelfTests
             Check(saved.Stage == 1 && saved.Level == 2 && saved.Victory && saved.TotalScore == 350, "Прежняя статистика прочиталась");
             Check(saved.Players.Count == 0, "Для старой записи список участников пуст");
         });
+        Test("Во втором этапе совместная игра сложнее", () =>
+        {
+            using var solo = new Fixture(1, 2);
+            using var coop = new Fixture(2, 2);
+            Check(coop.Game.RemainingEnemies > solo.Game.RemainingEnemies, "Дополнительные враги для двоих");
+        });
+        Test("Совместная усиленная кампания проходит все пять уровней", () =>
+        {
+            using var f = new Fixture(2, 2);
+            for (int level = 0; level < 5; level++)
+            {
+                var count = CountWave(f.Game, true);
+                Check(count.Basic == 4 && count.Armored == 3, "Состав усиленной волны на уровне " + (level + 1));
+                Check(f.Game.Progress.Sum(p => p.Score) == (level + 1) * 1150, "Общий накопленный счёт кампании");
+                Check(f.Game.Progress.All(p => p.Score > 0 && p.Lives == 3), "Оба игрока сохранили личные итоги");
+                if (level < 4)
+                {
+                    f.Game.NextLevel();
+                    Check(f.Game.LevelIndex == level + 1 && f.Game.Progress.All(p => p.LevelBasicKills == 0 && p.LevelArmoredKills == 0), "Совместный переход очистил счётчики уровня");
+                }
+            }
+            Check(f.Game.LevelIndex == 4 && f.Game.Won, "Последний уровень пройден");
+        });
         Log($"ИТОГО: успешно {passed}, ошибок {failed}.");
         File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "self-test-results.txt"), report);
         return failed == 0 ? 0 : 1;
